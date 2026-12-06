@@ -33,14 +33,80 @@
 #include "zk_text_aros.h"
 #include "gui.h"
 #include "../engine/io_prefs.h"
+#include "../engine/io_save.h"
 #include "../version.h"
+#include "strings.h"
+#include <proto/locale.h>
+#include <libraries/locale.h>
 
 enum {
     ID_DROP = 1, ID_ADD, ID_AGAIN, ID_STOP, ID_DELETE, ID_DELETE_DONE, ID_ABOUT, ID_LOSSY,
-    ID_ACTIVE, ID_SHOW, ID_PREFS, ID_PSAVE, ID_PUSE, ID_PCANCEL
+    ID_ACTIVE, ID_SHOW, ID_REVERT, ID_PREFS, ID_PSAVE, ID_PUSE, ID_PCANCEL
 };
 
 struct Library *WorkbenchBase;
+struct LocaleBase *LocaleBase;
+
+/* --- texts (locale.library catalog ImageOptim.catalog, src/gui/strings.h) */
+
+static struct Catalog *catalog;
+static const char *const english[MSG_COUNT] = {
+#define S(id, en, up) en,
+    IO_STRINGS
+#undef S
+};
+
+const char *tr(enum io_msg id)
+{
+    if (id >= MSG_COUNT)
+        return "";
+    return catalog ? (const char *)GetCatalogStr(catalog, id, (STRPTR)english[id]) : english[id];
+}
+
+static void locale_close(void)
+{
+    if (LocaleBase) {
+        CloseCatalog(catalog);
+        CloseLibrary((struct Library *)LocaleBase);
+    }
+    catalog = NULL;
+    LocaleBase = NULL;
+}
+
+/* The same in UTF-8, for the table (zk_list draws UTF-8): converted from the
+ * system's set once. */
+static const char *tr8(enum io_msg id)
+{
+    static char *cache[MSG_COUNT];
+    if (id >= MSG_COUNT)
+        return "";
+    if (!cache[id])
+        cache[id] = zt_path_from_dos(tr(id));
+    return cache[id] ? cache[id] : english[id];
+}
+
+/* An engine message (English, shared with the command line) in the user's
+ * language when the catalog has it. */
+static const char *tr_message(const char *m, char *buf, int len)
+{
+    static const struct { const char *en; enum io_msg id; } fixed[] = {
+        { "File cannot be optimized any further", MSG_E_NOGAIN },
+        { "Can't open the file", MSG_E_OPEN },
+        { "File is neither PNG, GIF nor JPEG", MSG_E_TYPE },
+        { "Reverted to original", MSG_E_REVERTED },
+        { "Stopped", MSG_E_STOPPED },
+    };
+    static const char opt[] = "Optimized successfully with ";
+    unsigned i;
+    for (i = 0; i < sizeof(fixed) / sizeof(fixed[0]); i++)
+        if (!strcmp(m, fixed[i].en))
+            return tr(fixed[i].id);
+    if (!strncmp(m, opt, sizeof(opt) - 1)) {
+        snprintf(buf, len, tr(MSG_E_OPTIMIZED), m + sizeof(opt) - 1);
+        return buf;
+    }
+    return m;
+}
 
 static io_queue q;
 static Object *app, *win, *table, *pages, *summary, *again_b, *stop_b, *lossy_item, *drop;
@@ -63,11 +129,11 @@ static void human(LONG n, char *buf, int len)
 static const char *state_text(const io_job *j)
 {
     switch (j->state) {
-    case IO_WAITING: return "Waiting";
-    case IO_RUNNING: return j->cancelled ? "Stopping" : "Working";
-    case IO_OPTIMIZED: return "Optimized";
-    case IO_NOGAIN: return "Optimal";
-    default: return j->cancelled || !strcmp(j->message, "Stopped") ? "Stopped" : "Error";
+    case IO_WAITING: return tr8(MSG_ST_WAITING);
+    case IO_RUNNING: return tr8(j->cancelled ? MSG_ST_STOPPING : MSG_ST_WORKING);
+    case IO_OPTIMIZED: return tr8(MSG_ST_OPTIMIZED);
+    case IO_NOGAIN: return tr8(MSG_ST_OPTIMAL);
+    default: return tr8(j->cancelled || !strcmp(j->message, "Stopped") ? MSG_ST_STOPPED : MSG_ST_ERROR);
     }
 }
 
@@ -109,10 +175,10 @@ static void columns(void *ctx, APTR entry, char **col)
     /* Format order: Status, Size, Saved, File (File last, so NList gives it
      * the width the others leave); shown File first (COLUMN_ORDER). */
     if (!j) {
-        col[0] = "Status";
-        col[1] = "Size";
-        col[2] = "Saved";
-        col[3] = "File";
+        col[0] = (char *)tr8(MSG_COL_STATUS);
+        col[1] = (char *)tr8(MSG_COL_SIZE);
+        col[2] = (char *)tr8(MSG_COL_SAVED);
+        col[3] = (char *)tr8(MSG_COL_FILE);
         return;
     }
     display_name(j->path, name, sizeof(name));
@@ -159,14 +225,20 @@ static void update_summary(void)
         return;
     if (active >= 0 && (j = zk_table_row(table, active))) {
         char a[32], b[32], tools[80];
+        if (!strcmp(j->message, "Reverted to original")) {
+            set(summary, MUIA_Text_Contents, (IPTR)tr(MSG_E_REVERTED));
+            return;
+        }
         if ((j->state == IO_OPTIMIZED || j->state == IO_NOGAIN) && j->size_original > 0) {
             human(j->size_original, a, sizeof(a));
             human(j->size_best, b, sizeof(b));
             io_job_besttool(j, tools, sizeof(tools));
             snprintf(text, sizeof(text), "%s -> %s (-%.1f%%)%s%s", a, b,
                      100.0 - 100.0 * j->size_best / j->size_original, tools[0] ? ", " : "", tools);
-        } else
-            snprintf(text, sizeof(text), "%s", j->message);
+        } else {
+            char b[220];
+            snprintf(text, sizeof(text), "%s", tr_message(j->message, b, sizeof(b)));
+        }
         set(summary, MUIA_Text_Contents, (IPTR)text);
         return;
     }
@@ -181,14 +253,14 @@ static void update_summary(void)
         }
     }
     if (!n)
-        snprintf(text, sizeof(text), "%d file%s%s", files, files == 1 ? "" : "s",
-                 busy ? ", optimizing" : "");
+        snprintf(text, sizeof(text), tr(MSG_SUM_FILES), files);
     else {
         char a[32];
         human((LONG)(orig - now), a, sizeof(a));
-        snprintf(text, sizeof(text), "%d file%s, saved %s (%.1f%%)%s", files, files == 1 ? "" : "s", a,
-                 100.0 * (orig - now) / orig, busy ? ", optimizing" : "");
+        snprintf(text, sizeof(text), tr(MSG_SUM_SAVED), files, a, 100.0 * (orig - now) / orig);
     }
+    if (busy)
+        strncat(text, tr(MSG_SUM_BUSY), sizeof(text) - strlen(text) - 1);
     set(summary, MUIA_Text_Contents, (IPTR)text);
 }
 
@@ -320,15 +392,12 @@ static void take_pending(void)
         free(pending[i]);
     npending = 0;
     if (ndroplost) {
-        MUI_Request(app, win, 0, "ImageOptim", "_OK", "%ld dropped name(s) could not be read in full.",
-                    (long)ndroplost);
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_DROPLOST), (long)ndroplost);
         ndroplost = 0;
     }
     if (nlost) {
         /* the names as DOS gave them: the requester draws the system's set */
-        MUI_Request(app, win, 0, "ImageOptim", "_OK",
-                    "%ld file(s) were not added: their full path could not be found.\n%s", (long)nlost,
-                    (IPTR)lost_names);
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_LOST), (long)nlost, (IPTR)lost_names);
         nlost = 0;
         lost_names[0] = 0;
     }
@@ -337,7 +406,7 @@ static void take_pending(void)
 static void add_files(void)
 {
     struct FileRequester *fr = MUI_AllocAslRequestTags(ASL_FileRequest,
-                                                       ASLFR_TitleText, (IPTR)"Add files to optimize",
+                                                       ASLFR_TitleText, (IPTR)tr(MSG_ASL_TITLE),
                                                        ASLFR_DoMultiSelect, TRUE,
                                                        ASLFR_DoPatterns, TRUE,
                                                        ASLFR_InitialPattern, (IPTR)"#?.(png|jpg|jpeg|gif|svg)",
@@ -467,19 +536,67 @@ static void show_drawers(void)
     else if ((pos = zk_table_active(table)) >= 0)
         open_drawer_of(pos, done, &ndone, &failed);
     if (failed)
-        MUI_Request(app, win, 0, "ImageOptim", "_OK",
-                    WorkbenchBase ? "The Workbench program did not open the drawer."
-                                  : "workbench.library could not be opened.");
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(WorkbenchBase ? MSG_REQ_NODRAWER : MSG_REQ_NOWBLIB));
 }
 
+/* ImageOptim's Revert: the selected rows (the active one when none is
+ * selected) get their kept originals back (Keep originals). */
+static void revert_one(io_job *j, int *done, int *none, int *busy, char *why, int wlen)
+{
+    int r;
+    if (!j)
+        return;
+    r = io_job_revert(j);
+    if (r > 0)
+        (*done)++;
+    else if (r == 0)
+        (*none)++;
+    else if (r == IO_SAVE_BUSY)
+        (*busy)++;
+    else if (!why[0])
+        snprintf(why, wlen, "%s", j->message);
+}
+
+static void revert_rows(void)
+{
+    LONG pos = -1;
+    int done = 0, none = 0, busy = 0;
+    char why[200] = "";
+    if (zk_table_selected_count(table))
+        while ((pos = zk_table_next_selected(table, pos)) >= 0)
+            revert_one(zk_table_row(table, pos), &done, &none, &busy, why, sizeof(why));
+    else if ((pos = zk_table_active(table)) >= 0)
+        revert_one(zk_table_row(table, pos), &done, &none, &busy, why, sizeof(why));
+    update_summary();
+    update_buttons();
+    if (why[0])
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)why);
+    else if (busy)
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_REVERT_BUSY));
+    else if (!done)
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_NOTKEPT));
+    (void)none;
+}
+
+/* Menu labels: catalog IDs in nm_Label until set_menu_texts() puts the texts
+ * in (MSG_COUNT + 1 marks none). */
+#define ML(id) ((STRPTR)(IPTR)((id) + 1))
 static struct NewMenu row_menu[] = {
-    { NM_TITLE, "File", 0, 0, 0, 0 },
-    { NM_ITEM, "Open drawer", 0, 0, 0, (APTR)ID_SHOW },
-    { NM_ITEM, "Optimize again", 0, 0, 0, (APTR)ID_AGAIN },
+    { NM_TITLE, ML(MSG_ROW_MENU), 0, 0, 0, 0 },
+    { NM_ITEM, ML(MSG_MENU_SHOW), 0, 0, 0, (APTR)ID_SHOW },
+    { NM_ITEM, ML(MSG_MENU_AGAIN), 0, 0, 0, (APTR)ID_AGAIN },
+    { NM_ITEM, ML(MSG_MENU_REVERT), 0, 0, 0, (APTR)ID_REVERT },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, "Delete", 0, 0, 0, (APTR)ID_DELETE },
+    { NM_ITEM, ML(MSG_MENU_DELETE), 0, 0, 0, (APTR)ID_DELETE },
     { NM_END, NULL, 0, 0, 0, 0 }
 };
+
+static void set_menu_texts(struct NewMenu *m)
+{
+    for (; m->nm_Type != NM_END; m++)
+        if (m->nm_Label != NM_BARLABEL && (IPTR)m->nm_Label <= MSG_COUNT)
+            m->nm_Label = (STRPTR)tr((enum io_msg)((IPTR)m->nm_Label - 1));
+}
 
 static void row_chosen(void *ctx, IPTR id)
 {
@@ -494,7 +611,7 @@ static void row_chosen(void *ctx, IPTR id)
  * to the next run, a running file keeps the settings it started with. The
  * Lossy menu item and the checkbox here show the same value. */
 
-static Object *pwin, *p_save, *p_use, *p_cancel, *p_lossy, *p_level, *p_jobs, *p_dates, *p_jq, *p_jstrip, *p_jopt, *p_jtran, *p_guetzli,
+static Object *pwin, *p_save, *p_use, *p_cancel, *p_lossy, *p_level, *p_jobs, *p_dates, *p_keeporig, *p_jq, *p_jstrip, *p_jopt, *p_jtran, *p_guetzli,
     *p_pq, *p_pstrip, *p_zopfli, *p_oxi, *p_adv, *p_crush, *p_gq, *p_gifsicle, *p_svg;
 
 static Object *checkline(Object **o, const char *label)
@@ -523,52 +640,55 @@ static Object *hint(const char *text)
     End;
 }
 
-static const char *ptitles[] = { "General", "JPEG", "PNG", "GIF", "SVG", NULL };
+static const char *ptitles[] = { NULL, "JPEG", "PNG", "GIF", "SVG", NULL };
 
 static Object *prefs_window(void)
 {
+    ptitles[0] = tr(MSG_TAB_GENERAL);
     return WindowObject,
-        MUIA_Window_Title, (IPTR)"ImageOptim Settings",
+        MUIA_Window_Title, (IPTR)tr(MSG_PREFS_TITLE),
         MUIA_Window_ID, MAKE_ID('I','O','P','R'),
         WindowContents, (IPTR)VGroup,
             Child, (IPTR)RegisterGroup(ptitles),
                 MUIA_Register_Frame, TRUE,
                 Child, (IPTR)VGroup,
-                    Child, (IPTR)checkline(&p_lossy, "Enable lossy minification"),
-                    Child, (IPTR)hint("Makes files much smaller, but may change how images look."),
+                    Child, (IPTR)checkline(&p_lossy, tr(MSG_P_LOSSY)),
+                    Child, (IPTR)hint(tr(MSG_P_LOSSY_HINT)),
                     Child, (IPTR)ColGroup(2),
-                        Child, (IPTR)Label1("Optimization level"),
+                        Child, (IPTR)Label1(tr(MSG_P_LEVEL)),
                         Child, (IPTR)HGroup,
-                            Child, (IPTR)Label1("Fast"),
+                            Child, (IPTR)Label1(tr(MSG_P_FAST)),
                             Child, (IPTR)slider(&p_level, 0, 6),
-                            Child, (IPTR)Label1("Insane"),
+                            Child, (IPTR)Label1(tr(MSG_P_INSANE)),
                         End,
-                        Child, (IPTR)Label1("Files at once"),
+                        Child, (IPTR)Label1(tr(MSG_P_JOBS)),
                         Child, (IPTR)slider(&p_jobs, 1, 8),
                     End,
-                    Child, (IPTR)checkline(&p_dates, "Keep each file's date"),
+                    Child, (IPTR)checkline(&p_dates, tr(MSG_P_DATES)),
+                    Child, (IPTR)checkline(&p_keeporig, tr(MSG_P_KEEPORIG)),
+                    Child, (IPTR)hint(tr(MSG_P_KEEPORIG_HINT)),
                     Child, (IPTR)VSpace(0),
                 End,
                 Child, (IPTR)VGroup,
                     Child, (IPTR)ColGroup(2),
-                        Child, (IPTR)Label1("Maximum quality"),
+                        Child, (IPTR)Label1(tr(MSG_P_MAXQ)),
                         Child, (IPTR)slider(&p_jq, 50, 99),
                     End,
-                    Child, (IPTR)hint("Used with lossy minification."),
-                    Child, (IPTR)checkline(&p_jstrip, "Strip JPEG metadata (EXIF, colour profiles, GPS, rotation)"),
+                    Child, (IPTR)hint(tr(MSG_P_LOSSY_ONLY)),
+                    Child, (IPTR)checkline(&p_jstrip, tr(MSG_P_STRIP_JPEG)),
                     Child, (IPTR)checkline(&p_jopt, "JPEGOptim"),
                     Child, (IPTR)checkline(&p_jtran, "Jpegtran"),
-                    Child, (IPTR)checkline(&p_guetzli, "Guetzli (very slow)"),
-                    Child, (IPTR)hint("Guetzli runs only with lossy minification and a quality of 80 or more."),
+                    Child, (IPTR)checkline(&p_guetzli, tr(MSG_P_GUETZLI)),
+                    Child, (IPTR)hint(tr(MSG_P_GUETZLI_HINT)),
                     Child, (IPTR)VSpace(0),
                 End,
                 Child, (IPTR)VGroup,
                     Child, (IPTR)ColGroup(2),
-                        Child, (IPTR)Label1("Minimum quality"),
+                        Child, (IPTR)Label1(tr(MSG_P_MINQ)),
                         Child, (IPTR)slider(&p_pq, 40, 100),
                     End,
-                    Child, (IPTR)hint("Used with lossy minification."),
-                    Child, (IPTR)checkline(&p_pstrip, "Strip PNG metadata (gamma, colour profiles, optional chunks)"),
+                    Child, (IPTR)hint(tr(MSG_P_LOSSY_ONLY)),
+                    Child, (IPTR)checkline(&p_pstrip, tr(MSG_P_STRIP_PNG)),
                     Child, (IPTR)checkline(&p_zopfli, "Zopfli"),
                     Child, (IPTR)checkline(&p_oxi, "OxiPNG"),
                     Child, (IPTR)checkline(&p_adv, "AdvPNG"),
@@ -577,10 +697,10 @@ static Object *prefs_window(void)
                 End,
                 Child, (IPTR)VGroup,
                     Child, (IPTR)ColGroup(2),
-                        Child, (IPTR)Label1("Quality"),
+                        Child, (IPTR)Label1(tr(MSG_P_QUALITY)),
                         Child, (IPTR)slider(&p_gq, 40, 100),
                     End,
-                    Child, (IPTR)hint("Used with lossy minification."),
+                    Child, (IPTR)hint(tr(MSG_P_LOSSY_ONLY)),
                     Child, (IPTR)checkline(&p_gifsicle, "Gifsicle"),
                     Child, (IPTR)VSpace(0),
                 End,
@@ -590,11 +710,11 @@ static Object *prefs_window(void)
                 End,
             End,
             Child, (IPTR)HGroup,
-                Child, (IPTR)(p_save = SimpleButton("_Save")),
+                Child, (IPTR)(p_save = SimpleButton(tr(MSG_P_SAVE))),
                 Child, (IPTR)HSpace(0),
-                Child, (IPTR)(p_use = SimpleButton("_Use")),
+                Child, (IPTR)(p_use = SimpleButton(tr(MSG_P_USE))),
                 Child, (IPTR)HSpace(0),
-                Child, (IPTR)(p_cancel = SimpleButton("_Cancel")),
+                Child, (IPTR)(p_cancel = SimpleButton(tr(MSG_P_CANCEL))),
             End,
         End,
     End;
@@ -626,6 +746,7 @@ static void prefs_show(const io_settings *s)
     set(p_level, MUIA_Numeric_Value, s->level);
     set(p_jobs, MUIA_Numeric_Value, s->jobs);
     set(p_dates, MUIA_Selected, s->preserve_dates);
+    set(p_keeporig, MUIA_Selected, s->keep_originals);
     set(p_jq, MUIA_Numeric_Value, s->jpeg_max_quality);
     set(p_jstrip, MUIA_Selected, s->strip_jpeg);
     set(p_jopt, MUIA_Selected, s->jpegoptim);
@@ -655,6 +776,7 @@ static void prefs_read(io_settings *s)
     s->level = getv(p_level, MUIA_Numeric_Value);
     s->jobs = getv(p_jobs, MUIA_Numeric_Value);
     s->preserve_dates = getv(p_dates, MUIA_Selected) != 0;
+    s->keep_originals = getv(p_keeporig, MUIA_Selected) != 0;
     s->jpeg_max_quality = getv(p_jq, MUIA_Numeric_Value);
     s->strip_jpeg = getv(p_jstrip, MUIA_Selected) != 0;
     s->jpegoptim = getv(p_jopt, MUIA_Selected) != 0;
@@ -686,8 +808,7 @@ static void prefs_apply(int archive)
     if (r != IO_PREFS_OK)
         Fault(IoErr(), NULL, (STRPTR)why, sizeof(why));
     if (r == IO_PREFS_ENV_FAILED) {
-        MUI_Request(app, pwin, 0, "ImageOptim", "_OK",
-                    "The settings could not be written to ENV:, nothing was changed.\n%s", (IPTR)why);
+        MUI_Request(app, pwin, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_ENV), (IPTR)why);
         return;
     }
     q.set = t;                    /* the next run uses them; running files keep theirs */
@@ -695,9 +816,7 @@ static void prefs_apply(int archive)
         set(lossy_item, MUIA_Menuitem_Checked, q.set.lossy);
     set(pwin, MUIA_Window_Open, FALSE);
     if (r == IO_PREFS_ENVARC_FAILED)
-        MUI_Request(app, win, 0, "ImageOptim", "_OK",
-                    "The settings are in use until AROS is restarted, but they could not be\n"
-                    "saved to ENVARC: for later starts.\n%s", (IPTR)why);
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_ENVARC), (IPTR)why);
 }
 
 /* --- ARexx ---------------------------------------------------------------
@@ -707,6 +826,8 @@ static void prefs_apply(int archive)
  *                      (state: waiting, running, optimized, optimal, failed, unknown)
  *   AGAIN FILE         one file, or every finished file
  *   QUEUECOUNT         RESULT: files waiting or running
+ *   REVERT FILE/A      put the kept original back (Keep originals); RC 5 when
+ *                      none was kept, 10 when it failed or the file is unknown
  *   QUIT
  * RC 0, or 10 for a file that is not in the queue. */
 
@@ -815,6 +936,25 @@ AROS_UFH3S(IPTR, rx_count,
     AROS_USERFUNC_EXIT
 }
 
+AROS_UFH3S(IPTR, rx_revert,
+    AROS_UFHA(struct Hook *, h, A0), AROS_UFHA(Object *, o, A2), AROS_UFHA(IPTR *, args, A1))
+{
+    AROS_USERFUNC_INIT
+    io_job *j = find_job((char *)args[0]);
+    int r;
+    (void)h; (void)o;
+    if (!j) {
+        rexx_set("unknown");
+        return 10;
+    }
+    r = io_job_revert(j);
+    update_summary();
+    update_buttons();
+    rexx_set(r > 0 ? "reverted" : r == 0 ? "nothing kept" : r == IO_SAVE_BUSY ? "busy" : j->message);
+    return r > 0 ? 0 : r == 0 || r == IO_SAVE_BUSY ? 5 : 10;
+    AROS_USERFUNC_EXIT
+}
+
 AROS_UFH3S(IPTR, rx_quit,
     AROS_UFHA(struct Hook *, h, A0), AROS_UFHA(Object *, o, A2), AROS_UFHA(IPTR *, args, A1))
 {
@@ -826,12 +966,13 @@ AROS_UFH3S(IPTR, rx_quit,
     AROS_USERFUNC_EXIT
 }
 
-static struct Hook h_add, h_status, h_again, h_count, h_quit;
+static struct Hook h_add, h_status, h_again, h_count, h_revert, h_quit;
 static struct MUI_Command commands[] = {
     { "ADD", "FILES/M/A", 1, &h_add, {0} },
     { "STATUS", "FILE/A", 1, &h_status, {0} },
     { "AGAIN", "FILE", 1, &h_again, {0} },
     { "QUEUECOUNT", NULL, 0, &h_count, {0} },
+    { "REVERT", "FILE/A", 1, &h_revert, {0} },
     { "QUIT", NULL, 0, &h_quit, {0} },
     { NULL, NULL, 0, NULL, {0} }
 };
@@ -839,22 +980,23 @@ static struct MUI_Command commands[] = {
 /* --- window ------------------------------------------------------------- */
 
 static struct NewMenu menu[] = {
-    { NM_TITLE, "Project", 0, 0, 0, 0 },
-    { NM_ITEM, "Add files...", "O", 0, 0, (APTR)ID_ADD },
-    { NM_ITEM, "Optimize again", "R", 0, 0, (APTR)ID_AGAIN },
-    { NM_ITEM, "Stop", ".", 0, 0, (APTR)ID_STOP },
-    { NM_ITEM, "Open drawer", "D", 0, 0, (APTR)ID_SHOW },
+    { NM_TITLE, ML(MSG_MENU_PROJECT), 0, 0, 0, 0 },
+    { NM_ITEM, ML(MSG_MENU_ADD), "O", 0, 0, (APTR)ID_ADD },
+    { NM_ITEM, ML(MSG_MENU_AGAIN), "R", 0, 0, (APTR)ID_AGAIN },
+    { NM_ITEM, ML(MSG_MENU_STOP), ".", 0, 0, (APTR)ID_STOP },
+    { NM_ITEM, ML(MSG_MENU_SHOW), "D", 0, 0, (APTR)ID_SHOW },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, "About...", "?", 0, 0, (APTR)ID_ABOUT },
+    { NM_ITEM, ML(MSG_MENU_ABOUT), "?", 0, 0, (APTR)ID_ABOUT },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, "Quit", "Q", 0, 0, (APTR)MUIV_Application_ReturnID_Quit },
-    { NM_TITLE, "Edit", 0, 0, 0, 0 },
-    { NM_ITEM, "Delete", 0, 0, 0, (APTR)ID_DELETE },
-    { NM_ITEM, "Delete completed", 0, 0, 0, (APTR)ID_DELETE_DONE },
-    { NM_TITLE, "Tools", 0, 0, 0, 0 },
-    { NM_ITEM, "Lossy minification", 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_LOSSY },
+    { NM_ITEM, ML(MSG_MENU_QUIT), "Q", 0, 0, (APTR)MUIV_Application_ReturnID_Quit },
+    { NM_TITLE, ML(MSG_MENU_EDIT), 0, 0, 0, 0 },
+    { NM_ITEM, ML(MSG_MENU_REVERT), 0, 0, 0, (APTR)ID_REVERT },
+    { NM_ITEM, ML(MSG_MENU_DELETE), 0, 0, 0, (APTR)ID_DELETE },
+    { NM_ITEM, ML(MSG_MENU_DELETE_DONE), 0, 0, 0, (APTR)ID_DELETE_DONE },
+    { NM_TITLE, ML(MSG_MENU_TOOLS), 0, 0, 0, 0 },
+    { NM_ITEM, ML(MSG_MENU_LOSSY), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_LOSSY },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
-    { NM_ITEM, "Settings...", "P", 0, 0, (APTR)ID_PREFS },
+    { NM_ITEM, ML(MSG_MENU_SETTINGS), "P", 0, 0, (APTR)ID_PREFS },
     { NM_END, NULL, 0, 0, 0, 0 }
 };
 
@@ -957,16 +1099,23 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         free(pending);
         return RETURN_FAIL;
     }
+    /* The user's language (Locale preferences), from PROGDIR:Catalogs or
+     * LOCALE:Catalogs; English, built in, without a catalog. */
+    if ((LocaleBase = (struct LocaleBase *)OpenLibrary((STRPTR)"locale.library", 38)))
+        catalog = OpenCatalog(NULL, (STRPTR)"ImageOptim.catalog", OC_BuiltInLanguage, (IPTR)"english", TAG_DONE);
+    set_menu_texts(menu);
+    set_menu_texts(row_menu);
     drop_hook.h_Entry = (HOOKFUNC)drop_func;
     h_add.h_Entry = (HOOKFUNC)rx_add;
     h_status.h_Entry = (HOOKFUNC)rx_status;
     h_again.h_Entry = (HOOKFUNC)rx_again;
     h_count.h_Entry = (HOOKFUNC)rx_count;
+    h_revert.h_Entry = (HOOKFUNC)rx_revert;
     h_quit.h_Entry = (HOOKFUNC)rx_quit;
 
     view = zk_table_new(&tcfg, &table, NULL);
     menustrip = MUI_MakeObject(MUIO_MenustripNM, (IPTR)menu, 0);
-    drop = zk_drop_new("Drop files or drawers here", "PNG, JPEG, GIF, SVG", dropback);
+    drop = zk_drop_new(tr(MSG_DROP), "PNG, JPEG, GIF, SVG", dropback);
     app = ApplicationObject,
         MUIA_Application_Title, (IPTR)"ImageOptim",
         MUIA_Application_Version, (IPTR)"$VER: ImageOptim " IO_VERSION " (" IO_DATE ")",
@@ -989,9 +1138,9 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
                     MUIA_Frame, MUIV_Frame_Text,
                 End),
                 Child, (IPTR)(strip = HGroup,
-                    Child, (IPTR)(add_b = SimpleButton("_Add...")),
-                    Child, (IPTR)(again_b = SimpleButton("A_gain")),
-                    Child, (IPTR)(stop_b = SimpleButton("_Stop")),
+                    Child, (IPTR)(add_b = SimpleButton(tr(MSG_BTN_ADD))),
+                    Child, (IPTR)(again_b = SimpleButton(tr(MSG_BTN_AGAIN))),
+                    Child, (IPTR)(stop_b = SimpleButton(tr(MSG_BTN_STOP))),
                 End),
             End,
         End),
@@ -1005,6 +1154,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         io_queue_free(&q);
         zk_table_exit();
         zk_drop_exit();
+        locale_close();
         free(pending);
         return RETURN_FAIL;
     }
@@ -1044,8 +1194,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         switch (id) {
         case MUIV_Application_ReturnID_Quit:
             if (io_queue_busy(&q) &&
-                !MUI_Request(app, win, 0, "ImageOptim", "_Stop and quit|_Cancel",
-                             "Files are still being optimized.\nTheir originals stay as they are."))
+                !MUI_Request(app, win, 0, "ImageOptim", tr(MSG_REQ_QUIT_BTN), "%s", (IPTR)tr(MSG_REQ_QUIT)))
                 break;
             running = 0;
             break;
@@ -1059,11 +1208,12 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
              * the tool does, with the original untouched. */
             if (io_queue_busy(&q))
                 set(summary, MUIA_Text_Contents,
-                    (IPTR)"Stopping: the files being worked on finish their current tool first; their originals stay as they are.");
+                    (IPTR)tr(MSG_STOPPING));
             break;
         case ID_DELETE: delete_rows(0); break;
         case ID_DELETE_DONE: delete_rows(1); break;
         case ID_SHOW: show_drawers(); break;
+        case ID_REVERT: revert_rows(); break;
         case ID_ACTIVE: update_summary(); break;
         case ID_LOSSY: {
             /* For the next run, in this window only (Settings saves it); the
@@ -1087,12 +1237,9 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         case ID_PUSE: prefs_apply(0); break;
         case ID_PCANCEL: set(pwin, MUIA_Window_Open, FALSE); break;
         case ID_ABOUT:
-            MUI_Request(app, win, 0, "About ImageOptim", "_OK",
-                        "ImageOptim " IO_VERSION " for AROS\n\n"
-                        "Makes PNG, JPEG, GIF and SVG files smaller with\n"
-                        "zopflipng, OxiPNG, AdvPNG, pngquant, MozJPEG, jpegoptim,\n"
-                        "Guetzli, Gifsicle and svgcleaner.\n\n"
-                        "ImageOptim by Kornel Lesinski and contributors, GPL v2 or later.");
+            MUI_Request(app, win, 0, tr(MSG_ABOUT_TITLE), tr(MSG_OK),
+                        "ImageOptim " IO_VERSION " for AROS\n\n%s\n\n"
+                        "ImageOptim by Kornel Lesinski and contributors, GPL v2 or later.", (IPTR)tr(MSG_ABOUT));
             break;
         }
         if (running && sigs) {
@@ -1134,6 +1281,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         CloseLibrary(WorkbenchBase);
     zk_table_exit();
     zk_drop_exit();
+    locale_close();
     io_queue_free(&q);
     for (i = 0; i < npending; i++)
         free(pending[i]);

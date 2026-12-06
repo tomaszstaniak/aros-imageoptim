@@ -42,17 +42,26 @@ file's sizes before and after, and which compressor won.
                finishes first, which can take a moment with big pictures.
                Files that were stopped stay exactly as they were.
 
-Right-click a row for Open drawer, Optimize again and Delete. Double-click
-a row to open its drawer. Delete and Delete completed (Edit menu) only take
+Right-click a row for Open drawer, Optimize again, Revert to original and
+Delete. Double-click a row to open its drawer. Delete and Delete completed (Edit menu) only take
 rows off the list; they never delete your pictures.
 
 
 What happens to your files
 --------------------------
 
-ImageOptim writes the smaller file in place of the original. The original
-is not kept: there is no Trash on AROS, so once a file has been optimized,
-the old version is gone. Work on copies if you want to keep originals.
+ImageOptim writes the smaller file in place of the original. On the Mac the
+original goes to the Trash; AROS has no Trash, so by default the old version
+is gone once a file has been optimized.
+
+If you want a way back, especially for lossy mode, switch on "Keep originals
+as name.bak" in Settings. Then holiday.jpg keeps its name with the smaller
+picture, and the original stays next to it as holiday.bak.jpg. If you do not
+like the result, choose Revert to original (right-click the row, or the Edit
+menu): the original goes back in place and the .bak file disappears. Running
+the file again keeps the first original, not the in-between versions: an
+existing .bak file is never overwritten, it stays the original to go back
+to, also in a later session. Drawer searches skip .bak files.
 
 A file is only replaced after the new version has been written in full and
 checked. If the disk is full or write-protected, or if another program
@@ -69,7 +78,8 @@ Settings
 
 Choose Settings... in the Tools menu. The General page has lossy mode, the
 optimization level (Fast to Insane; slower levels save a little more), how
-many files are worked on at once and whether files keep their date. The
+many files are worked on at once, whether files keep their date, and Keep
+originals. The
 JPEG, PNG, GIF and SVG pages choose the compressors for each format and the
 quality limits for lossy mode:
 
@@ -95,8 +105,9 @@ The Shell command
 -----------------
 
   ImageOptim FILES/M,GUI/S,LOSSY/S,LOSSLESS/S,QUALITY/N,LEVEL/N,
-             KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,AGAIN/S,
-             JOBS/N,TOOLS/K,QUIET/S,DEBUG/S
+             KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,
+             KEEPORIGINALS/S,REPLACEORIGINALS/S,AGAIN/S,JOBS/N,TOOLS/K,
+             QUIET/S,DEBUG/S
 
 Give it files, drawers or patterns:
 
@@ -106,7 +117,8 @@ Give it files, drawers or patterns:
 
 The command uses the settings saved in the window. The options change them
 for that one command: LOSSY or LOSSLESS, KEEPMETADATA or STRIPMETADATA,
-QUALITY (for all formats), LEVEL (0 to 6) and JOBS (files at once).
+KEEPORIGINALS or REPLACEORIGINALS, QUALITY (for all formats), LEVEL (0 to 6)
+and JOBS (files at once).
 PRESERVEDATES keeps each file's date. AGAIN runs every file twice. QUIET
 prints only problems; DEBUG prints the command line of every compressor.
 GUI, or no files at all, opens the window instead.
@@ -126,6 +138,8 @@ While the window is open it has an ARexx port, IMAGEOPTIM.1:
                    the compressor that won (or the error)
   AGAIN [FILE]     run one file again, or every finished file
   QUEUECOUNT       RESULT: files waiting or being worked on
+  REVERT FILE/A    put the kept original back (Keep originals); RC 5 when
+                   no original was kept
   QUIT             close ImageOptim
 
 The port answers any program that sends ARexx messages. To run ARexx
@@ -133,10 +147,29 @@ scripts you need a Rexx interpreter or host that runs them. The RX command
 that comes with mainline AROS does not run scripts on its own.
 
 
+Languages
+---------
+
+The window speaks the language chosen in the Locale preferences, using the
+translations of ImageOptim for macOS: Czech, Danish, Dutch, Finnish, French,
+German, Italian, Norwegian, Polish, Portuguese (also Brazilian), Romanian,
+Russian, Slovak, Spanish, Swedish and Turkish. Polish is complete; in the
+other languages the texts that the Mac version does not have stay in
+English. The Shell command and the ARexx port always use English.
+
+Menus, buttons and labels are drawn with the system fonts. Letters that the
+font does not have show as other characters, as they do in AROS's own
+programs: with the standard Latin-1 fonts, Polish ą, ć, ę, ł, ń, ś, ź and ż
+for example. Choose fonts with the language's character set in the Fonts
+preferences to see them right. The file list does not depend on this and
+always shows names and texts correctly.
+
+
 Differences from the macOS version
 ----------------------------------
 
-- No Trash: optimized files replace the originals for good (see above).
+- No Trash: optimized files replace the originals, unless Keep originals is
+  on (see above).
 - Guetzli only runs in lossy mode. On the Mac it can recompress a JPEG
   even with lossy mode off.
 - The Lossy minification menu item is for the current window only; on the

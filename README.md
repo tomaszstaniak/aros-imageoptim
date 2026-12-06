@@ -28,8 +28,9 @@ Add... to pick files. Every file gets a row with its new size and how much was s
 Again runs the selected files once more at a higher level, which often saves a little
 more. Right-click a row to open the file's drawer.
 
-The smaller file replaces the original. AROS has no Trash, so the old version is not kept;
-work on copies if you need the originals. A file is replaced only after the new one has
+The smaller file replaces the original. AROS has no Trash, so the Mac's way back is a setting
+here: with Keep originals on, the original stays next to the file as `name.bak.ext`, and
+Revert to original puts it back when you do not like a lossy result. A file is replaced only after the new one has
 been written in full and checked, and nothing is touched when the disk is full or the
 file changed in the meantime.
 
@@ -39,6 +40,10 @@ limits for lossy mode under Tools, Settings. Save keeps the settings for later s
 Use only until AROS is restarted.
 
 ![The JPEG page of the settings](docs/images/settings.png)
+
+The window follows the language chosen in Locale, with the translations of ImageOptim
+for macOS: Czech, Danish, Dutch, Finnish, French, German, Italian, Norwegian, Polish,
+Portuguese, Romanian, Russian, Slovak, Spanish, Swedish and Turkish.
 
 From the Shell:
 

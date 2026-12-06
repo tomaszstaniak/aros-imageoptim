@@ -15,6 +15,10 @@ P=$R/build/test-payload-$name-$abi
 rm -rf "$P"
 mkdir -p "$P/ImageOptim/Tools" "$P/img"
 cp "$B/ImageOptim" "$P/ImageOptim/"
+# the window's languages, as the package has them
+[ -d "$R/build/catalogs" ] && for c in "$R"/build/catalogs/*/ImageOptim.catalog; do
+  l=$(basename "$(dirname "$c")"); mkdir -p "$P/ImageOptim/Catalogs/$l"; cp "$c" "$P/ImageOptim/Catalogs/$l/"
+done
 for t in zopflipng oxipng advpng pngcrush pngquant jpegoptim jpegtran gifsicle svgcleaner guetzli; do
   cp "$B/$t" "$P/ImageOptim/Tools/"
 done
@@ -49,6 +53,7 @@ if [ "$name" = release ]; then
   fi
   a=$(find "$P/apkg-x" -type f -name apkg | head -1); mkdir -p "$P/apkg"; cp "$a" "$P/apkg/apkg"; rm -rf "$P/apkg-x"
 fi
+if [ "$name" = keep ]; then cp "$R/tests/v1/keep-end.script" "$P/keep-end"; fi
 if [ "$name" = pi ]; then
   cp "$R/tests/v1/pi-end.script" "$P/pi-end"
   printf 'LossyEnabled=1\nJpegOptimMaxQuality=85\nGuetzliEnabled=1\n' > "$P/guetzli.prefs"

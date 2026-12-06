@@ -1,0 +1,9 @@
+; After the window part: RAM:W as it is, ARexx REVERT, T:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== window part" >>{OUT}/log.txt
+List RAM:W LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:W/p.png {OUT}/p-after-revert.png
+List T: >{OUT}/t-left.txt

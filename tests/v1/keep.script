@@ -1,0 +1,37 @@
+; Keep originals and Revert, command line part: a lossy JPEG kept as j.bak.jpg;
+; a second run (a new process) keeps that first original; a drawer search
+; leaves .bak files out; a save cut after step 3 (test aid) is finished by the
+; next run with the original kept as r.bak.png. The window part (Revert,
+; languages) by hand. Everything under RAM:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:K RAM:W
+Copy img/a.jpg RAM:K/j.jpg
+MakeDir RAM:R
+Copy img/a.png RAM:R/r.png
+Copy img/a.png RAM:W/p.png
+Echo "== keep, first run" >{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:K/j.jpg LOSSY KEEPORIGINALS >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:K LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:K/j.bak.jpg {OUT}/j-bak-after-1.jpg
+Echo "== keep, second run in a new process" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:K/j.jpg LOSSY QUALITY 60 KEEPORIGINALS >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:K LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:K/j.bak.jpg {OUT}/j-bak-after-2.jpg
+Echo "== drawer search" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:K DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== save cut after step 3, then recovery" >>{OUT}/log.txt
+SetEnv ImageOptimTestSaveStop 3
+RAM:io/ImageOptim/ImageOptim RAM:R/r.png KEEPORIGINALS >>{OUT}/log.txt
+UnSetEnv ImageOptimTestSaveStop
+List RAM:R LFORMAT "%n %l" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:R/r.png KEEPORIGINALS >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:R LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:R/r.bak.png {OUT}/r-bak.png

@@ -8,7 +8,8 @@
 # never replaced: a new build needs a new revision.
 #
 # The archive holds the drawer ImageOptim and its icon. Inside: the program
-# and its icon, Tools/ with the ten compressors, ReadMe, and Licences/ with
+# and its icon, Tools/ with the ten compressors, Catalogs/ with the window's
+# languages, ReadMe, and Licences/ with
 # every licence text, THIRD_PARTY_NOTICES and the source revision.
 set -euo pipefail
 T_ABI=${1:?usage: make-package.sh <v1|raspi> <revision>}
@@ -55,6 +56,11 @@ assert "@TARGET@" in text
 open(dst, "w").write(text.replace("@TARGET@", target))
 PY
 cp "$S/icons/ReadMe.info" "$D/ReadMe.info"
+# The window's languages: PROGDIR:Catalogs/<language>/ImageOptim.catalog.
+python3 "$R/scripts/make-catalogs.py" >/dev/null
+for c in "$R"/build/catalogs/*/ImageOptim.catalog; do
+  l=$(basename "$(dirname "$c")"); mkdir -p "$D/Catalogs/$l"; cp "$c" "$D/Catalogs/$l/"
+done
 python3 "$R/packaging/make-notices.py" "$IO_ABI" "$D/Licences" >/dev/null
 {
   echo "ImageOptim $VER, AROS revision $REV, for $TARGET_TEXT"

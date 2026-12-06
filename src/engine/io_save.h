@@ -34,8 +34,22 @@ int io_crc_file(const char *name, ULONG *crc, LONG *size);
  * old copy); -1: not saved, err says why, the original is in place (or, after
  * a failure between steps 2 and 3, under .io-old with the journal, for
  * io_recover). */
-int io_save(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date, int wait,
-            char *warn, int warnlen, char *err, int errlen);
+int io_save(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date, const char *backup,
+            int wait, char *warn, int warnlen, char *err, int errlen);
+/* backup (io_save): NULL, or the name the original is kept under instead of
+ * being deleted in step 4 ("Keep originals"; ImageOptim's Job.m keeps it in the
+ * Trash, or as name~bak beside the file when there is none; here name.bak.ext,
+ * since "~" is a pattern character in AmigaDOS). An existing file
+ * of that name stops the save before anything is touched; the journal records
+ * that the original is to be kept, so recovery keeps it too. */
+
+/* "dir/name.ext" -> "dir/name.bak.ext"; 0 when it does not fit. */
+int io_backup_name(const char *path, char *out, int len);
+/* 1 for a name.bak.ext name: drawer searches leave these out. */
+int io_is_backup_name(const char *name);
+/* Put the kept original backup back in place of path, under the save lock;
+ * size >= 0: the size it was kept with, checked first. 0, -1 with err, or IO_SAVE_BUSY. */
+int io_revert(const char *path, const char *backup, LONG size, int wait, char *err, int errlen);
 
 /* The semaphore shared by all ImageOptim processes; io_save and io_recover
  * take it themselves. Returns the semaphore obtained, NULL when it cannot be

@@ -424,8 +424,28 @@ static void end_run(io_job *j)
         int r;
         if (!j->save_pending && GetVar("ImageOptimTestPauseBeforeSave", v, sizeof(v), 0) > 0)
             Delay(50 * atoi(v));          /* test aid: time to change the file */
-        r = io_save(j->path, j->best, j->crc_input, j->size_input, j->set.preserve_dates, !j->q->nowait,
+        char bak[1100];
+        const char *keep = NULL;
+        /* Keep originals: the first original of this session becomes
+         * name.bak.ext; Again keeps that one and drops the intermediate. */
+        if (j->set.keep_originals && !j->backup_kept && io_backup_name(j->path, bak, sizeof(bak))) {
+            BPTR l = Lock((STRPTR)bak, SHARED_LOCK);
+            if (l) {
+                /* An earlier original is kept already: it stays the one to
+                 * go back to, never overwritten. */
+                UnLock(l);
+                j->backup_kept = 1;
+                j->backup_size = -1;
+                snprintf(j->note, sizeof(j->note), "%s is kept as the original", FilePart((STRPTR)bak));
+            } else
+                keep = bak;
+        }
+        r = io_save(j->path, j->best, j->crc_input, j->size_input, j->set.preserve_dates, keep, !j->q->nowait,
                     j->warning, sizeof(j->warning), err, sizeof(err));
+        if (r >= 0 && keep) {
+            j->backup_kept = 1;
+            j->backup_size = j->size_input;
+        }
         if (r == IO_SAVE_BUSY) {
             /* Another ImageOptim is saving: keep the result and the slot, try
              * again at the next step. */
@@ -589,8 +609,10 @@ static void begin_run(io_job *j)
         j->lossy_converted = 0;
         j->tool_smallest[0] = j->tool_ratio[0] = 0;
         j->best_ratio = 0;
-        if (changed)
+        if (changed) {
             j->runs = 0;
+            j->backup_kept = 0;     /* a kept copy is of the earlier content */
+        }
     }
     j->size_input = j->size_best = size;
     j->type = detect(j->path, size);
@@ -721,7 +743,8 @@ static int add_drawer(io_queue *q, const char *dir, int depth, void (*added)(io_
             if (fib->fib_DirEntryType > 0) {
                 if (depth < 32)
                     n += add_drawer(q, path, depth + 1, added, data);
-            } else if (io_wanted_name(fib->fib_FileName) && (j = io_queue_add(q, path))) {
+            } else if (io_wanted_name(fib->fib_FileName) && !io_is_backup_name(fib->fib_FileName) &&
+                       (j = io_queue_add(q, path))) {
                 n++;
                 if (added) added(j, data);
             }
@@ -770,6 +793,46 @@ int io_queue_remove(io_queue *q, io_job *j)
             return 0;
         }
     return -1;
+}
+
+int io_job_can_revert(const io_job *j)
+{
+    char bak[1100];
+    BPTR l;
+    if (j->running || j->state == IO_WAITING || !io_backup_name(j->path, bak, sizeof(bak)))
+        return 0;
+    if (j->backup_kept)
+        return 1;
+    /* kept by an earlier run (another session or the command line) */
+    if ((l = Lock((STRPTR)bak, SHARED_LOCK)))
+        UnLock(l);
+    return l != 0;
+}
+
+int io_job_revert(io_job *j)
+{
+    char bak[1100], err[160];
+    int r;
+    if (!io_job_can_revert(j) || !io_backup_name(j->path, bak, sizeof(bak)))
+        return 0;
+    r = io_revert(j->path, bak, j->backup_kept ? j->backup_size : -1, !j->q->nowait, err, sizeof(err));
+    if (r == IO_SAVE_BUSY)
+        return r;
+    if (r < 0) {
+        snprintf(j->message, sizeof(j->message), "Can't revert: %s", err);
+        notify(j);
+        return -1;
+    }
+    /* Job.m revert: the file is its original again. */
+    j->backup_kept = 0;
+    j->size_input = j->size_best = j->size_original = file_size(j->path);
+    j->runs = 0;
+    j->lossy_converted = 0;
+    j->tool_smallest[0] = j->tool_ratio[0] = 0;
+    j->best_ratio = 0;
+    j->warning[0] = 0;
+    set_state(j, IO_NOGAIN, "Reverted to original");
+    return 1;
 }
 
 void io_queue_again(io_job *j)

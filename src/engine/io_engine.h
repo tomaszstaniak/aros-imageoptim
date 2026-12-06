@@ -18,6 +18,8 @@ typedef struct io_settings {
     int strip_png;           /* PngOutRemoveChunks (YES): remove PNG metadata */
     int strip_jpeg;          /* JpegTranStripAll (YES) */
     int preserve_dates;      /* PreserveDates (NO) */
+    int keep_originals;      /* AROS: keep the original as name.bak.ext (NO); ImageOptim
+                                moves it to the Trash, which AROS does not have */
     int zopfli, oxipng, advpng, pngcrush, jpegoptim, jpegtran, gifsicle, svgcleaner, guetzli;
     int jobs;                /* RunConcurrentFiles (4) */
     char tooldir[256];       /* drawer of the compressors */
@@ -63,6 +65,8 @@ typedef struct io_job {
     LONG size_best;          /* current best (wipInput) */
     int runs;                /* completed runs: Again when > 0 */
     int lossy_converted;     /* lossy step done in this session */
+    int backup_kept;         /* name.bak.ext made by this job (Keep originals) */
+    LONG backup_size;        /* its size, checked before a revert */
     char tool_smallest[32], tool_ratio[32];
     double best_ratio;
     /* this run */
@@ -117,6 +121,13 @@ int io_queue_busy(const io_queue *q);
 int io_queue_retry(const io_queue *q);
 /* Ctrl-C to every running tool; their jobs end as IO_FAILED, files untouched. */
 void io_queue_cancel(io_queue *q);
+
+/* ImageOptim's Revert: the original kept as name.bak.ext (Keep originals)
+ * back in place of the file. 1: done; 0: nothing kept for this file; -1:
+ * failed (j->message says why); IO_SAVE_BUSY (-2): another ImageOptim is
+ * saving, try again. Not while the job runs. */
+int io_job_revert(io_job *j);
+int io_job_can_revert(const io_job *j);
 
 const char *io_type_name(enum io_type t);
 const char *io_job_besttool(const io_job *j, char *buf, int len);

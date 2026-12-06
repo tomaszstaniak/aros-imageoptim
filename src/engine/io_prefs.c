@@ -25,6 +25,7 @@ static const struct key {
     K("PngOutRemoveChunks", strip_png, 0, 1),
     K("JpegTranStripAll", strip_jpeg, 0, 1),
     K("PreserveDates", preserve_dates, 0, 1),
+    K("KeepOriginals", keep_originals, 0, 1),   /* AROS only */
     K("ZopfliEnabled", zopfli, 0, 1),
     K("OptiPngEnabled", oxipng, 0, 1),
     K("AdvPngEnabled", advpng, 0, 1),

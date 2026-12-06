@@ -2,13 +2,14 @@
 /* ImageOptim command line tool: the same engine and queue as the window.
  *
  *   ImageOptim FILES/M,GUI/S,LOSSY/S,LOSSLESS/S,QUALITY/N,LEVEL/N,
- *              KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,AGAIN/S,JOBS/N,
- *              TOOLS/K,QUIET/S,DEBUG/S
+ *              KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,KEEPORIGINALS/S,
+ *              REPLACEORIGINALS/S,AGAIN/S,JOBS/N,TOOLS/K,QUIET/S,DEBUG/S
  *
  * Settings: the built-in values, then the saved ones (ENV:ImageOptim.prefs,
  * written by the window's Settings), then the arguments, for this call only.
- * LOSSY and LOSSLESS, KEEPMETADATA and STRIPMETADATA override the saved
- * choice either way; naming both of a pair is an error.
+ * LOSSY and LOSSLESS, KEEPMETADATA and STRIPMETADATA, KEEPORIGINALS and
+ * REPLACEORIGINALS override the saved choice either way; naming both of a pair
+ * is an error. KEEPORIGINALS keeps each original as name.bak.ext.
  *
  * Without FILES, with GUI or from Workbench the window opens (src/gui), and
  * the files given are queued there.
@@ -37,8 +38,8 @@
 #include "../gui/gui.h"
 static const char ver[] __attribute__((used)) = "$VER: ImageOptim " IO_VERSION " (" IO_DATE ")";
 
-#define TEMPLATE "FILES/M,GUI/S,LOSSY/S,LOSSLESS/S,QUALITY/N,LEVEL/N,KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,AGAIN/S,JOBS/N,TOOLS/K,QUIET/S,DEBUG/S"
-enum { A_FILES, A_GUI, A_LOSSY, A_LOSSLESS, A_QUALITY, A_LEVEL, A_KEEP, A_STRIP, A_DATES, A_AGAIN, A_JOBS, A_TOOLS, A_QUIET, A_DEBUG, A_N };
+#define TEMPLATE "FILES/M,GUI/S,LOSSY/S,LOSSLESS/S,QUALITY/N,LEVEL/N,KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,KEEPORIGINALS/S,REPLACEORIGINALS/S,AGAIN/S,JOBS/N,TOOLS/K,QUIET/S,DEBUG/S"
+enum { A_FILES, A_GUI, A_LOSSY, A_LOSSLESS, A_QUALITY, A_LEVEL, A_KEEP, A_STRIP, A_DATES, A_KEEPORIG, A_REPLORIG, A_AGAIN, A_JOBS, A_TOOLS, A_QUIET, A_DEBUG, A_N };
 
 static int quiet, failed;   /* failed: names that matched nothing */
 static int warned;
@@ -149,8 +150,9 @@ int main(int argc, char **argv)
         PrintFault(IoErr(), (STRPTR)"ImageOptim");
         return RETURN_FAIL;
     }
-    if ((a[A_LOSSY] && a[A_LOSSLESS]) || (a[A_KEEP] && a[A_STRIP])) {
-        printf("ImageOptim: LOSSY and LOSSLESS, KEEPMETADATA and STRIPMETADATA exclude each other\n");
+    if ((a[A_LOSSY] && a[A_LOSSLESS]) || (a[A_KEEP] && a[A_STRIP]) || (a[A_KEEPORIG] && a[A_REPLORIG])) {
+        printf("ImageOptim: LOSSY and LOSSLESS, KEEPMETADATA and STRIPMETADATA, KEEPORIGINALS and "
+               "REPLACEORIGINALS exclude each other\n");
         FreeArgs(rd);
         return RETURN_ERROR;
     }
@@ -166,6 +168,8 @@ int main(int argc, char **argv)
     if (a[A_KEEP]) s.strip_png = s.strip_jpeg = 0;
     if (a[A_STRIP]) s.strip_png = s.strip_jpeg = 1;
     if (a[A_DATES]) s.preserve_dates = 1;
+    if (a[A_KEEPORIG]) s.keep_originals = 1;
+    if (a[A_REPLORIG]) s.keep_originals = 0;
     if (a[A_JOBS]) s.jobs = (int)*(LONG *)a[A_JOBS];
     if (a[A_TOOLS]) snprintf(s.tooldir, sizeof(s.tooldir), "%s", (char *)a[A_TOOLS]);
     quiet = a[A_QUIET] != 0;

@@ -10,13 +10,15 @@
  * waits N seconds inside the save, under the semaphore, after step 1. */
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <dos/dos.h>
 #include "io_save.h"
 
-#define MAGIC "IMAGEOPTIM-SAVE 2"
+#define MAGIC "IMAGEOPTIM-SAVE 3"
+#define MAGIC2 "IMAGEOPTIM-SAVE 2"   /* journals before "keep": read as keep 0 */
 #define SEMNAME "ImageOptim.save"
 
 /* One public semaphore for every ImageOptim process (CLI, window, ARexx
@@ -181,7 +183,7 @@ static int make_names(const char *path, names *n)
 
 /* The journal: 1 and its contents if the file is ours, 0 if absent, -1 if a
  * file of that name is not one of ours. */
-static int read_journal(const char *name, ULONG *ocrc, LONG *osz, ULONG *rcrc, LONG *rsz, int *kd)
+static int read_journal(const char *name, ULONG *ocrc, LONG *osz, ULONG *rcrc, LONG *rsz, int *kd, int *keep)
 {
     char buf[200];
     BPTR f = Open((STRPTR)name, MODE_OLDFILE);
@@ -195,19 +197,25 @@ static int read_journal(const char *name, ULONG *ocrc, LONG *osz, ULONG *rcrc, L
     if (n <= 0)
         return -1;
     buf[n] = 0;
-    if (strncmp(buf, MAGIC "\n", strlen(MAGIC) + 1) ||
-        sscanf(buf + strlen(MAGIC) + 1, "original %lu %lx\nresult %lu %lx\nkeepdate %d", &a, &b, &c, &d, &k) != 5)
+    *keep = 0;
+    if (!strncmp(buf, MAGIC "\n", strlen(MAGIC) + 1)) {
+        if (sscanf(buf + strlen(MAGIC) + 1, "original %lu %lx\nresult %lu %lx\nkeepdate %d\nkeep %d", &a, &b, &c,
+                   &d, &k, keep) != 6)
+            return -1;
+    } else if (strncmp(buf, MAGIC2 "\n", strlen(MAGIC2) + 1) ||
+               sscanf(buf + strlen(MAGIC2) + 1, "original %lu %lx\nresult %lu %lx\nkeepdate %d", &a, &b, &c, &d,
+                      &k) != 5)
         return -1;
     *osz = (LONG)a; *ocrc = (ULONG)b; *rsz = (LONG)c; *rcrc = (ULONG)d; *kd = k;
     return 1;
 }
 
-static int write_journal(const char *name, ULONG ocrc, LONG osz, ULONG rcrc, LONG rsz, int kd)
+static int write_journal(const char *name, ULONG ocrc, LONG osz, ULONG rcrc, LONG rsz, int kd, int keep)
 {
     char buf[200];
     BPTR f = Open((STRPTR)name, MODE_NEWFILE);
-    int len = snprintf(buf, sizeof(buf), MAGIC "\noriginal %lu %08lx\nresult %lu %08lx\nkeepdate %d\n",
-                       (unsigned long)osz, (unsigned long)ocrc, (unsigned long)rsz, (unsigned long)rcrc, kd);
+    int len = snprintf(buf, sizeof(buf), MAGIC "\noriginal %lu %08lx\nresult %lu %08lx\nkeepdate %d\nkeep %d\n",
+                       (unsigned long)osz, (unsigned long)ocrc, (unsigned long)rsz, (unsigned long)rcrc, kd, keep);
     int ok;
     if (!f)
         return -1;
@@ -223,12 +231,13 @@ static int recover_locked(const char *path, char *note, int len)
     names n;
     ULONG ocrc, rcrc;
     LONG osz, rsz;
-    int j, kd = 0, has_path, has_old, has_new, old_ok, new_ok, path_orig, path_res;
+    int j, kd = 0, keep = 0, has_path, has_old, has_new, old_ok, new_ok, path_orig, path_res;
+    char bak[1100];
 
     note[0] = 0;
-    if (!make_names(path, &n))
+    if (!make_names(path, &n) || !io_backup_name(path, bak, sizeof(bak)))
         return 0;
-    j = read_journal(n.jr, &ocrc, &osz, &rcrc, &rsz, &kd);
+    j = read_journal(n.jr, &ocrc, &osz, &rcrc, &rsz, &kd, &keep);
     if (j == 0)
         return 0;              /* no save of ours: leftovers, if any, are not ours */
     if (j < 0) {
@@ -293,7 +302,19 @@ static int recover_locked(const char *path, char *note, int len)
                          warn[0] ? warn : "cannot read them", FilePart((STRPTR)n.old));
                 return -1;
             }
-            if (!DeleteFile((STRPTR)n.old)) {
+            if (keep) {
+                /* The original was to be kept: it becomes name.bak.ext. */
+                if (exists(bak)) {
+                    snprintf(note, len, "The optimized file is in place; the original is in %s because %s exists",
+                             FilePart((STRPTR)n.old), FilePart((STRPTR)bak));
+                    return -1;
+                }
+                if (!Rename((STRPTR)n.old, (STRPTR)bak)) {
+                    snprintf(note, len, "The optimized file is in place, but %s cannot be renamed to %s",
+                             FilePart((STRPTR)n.old), FilePart((STRPTR)bak));
+                    return -1;
+                }
+            } else if (!DeleteFile((STRPTR)n.old)) {
                 snprintf(note, len, "The optimized file is in place, but %s cannot be deleted", FilePart((STRPTR)n.old));
                 return -1;
             }
@@ -333,7 +354,7 @@ int io_recover(const char *path, int wait, char *note, int len)
 }
 
 static int save_locked(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date,
-                       char *warn, int warnlen, char *err, int errlen)
+                       const char *backup, char *warn, int warnlen, char *err, int errlen)
 {
     names n;
     LONG prot, got, rsz;
@@ -352,6 +373,11 @@ static int save_locked(const char *path, const char *result, ULONG in_crc, LONG 
                  FilePart((STRPTR)n.old));
         return -1;
     }
+    if (backup && exists(backup)) {
+        snprintf(err, errlen, "%s already exists, so the original could not be kept; nothing was changed",
+                 FilePart((STRPTR)backup));
+        return -1;
+    }
     if (examine(path, &prot, comment, sizeof(comment), &date) < 0) {
         snprintf(err, errlen, "the original is gone");
         return -1;
@@ -361,7 +387,7 @@ static int save_locked(const char *path, const char *result, ULONG in_crc, LONG 
         return -1;
     }
     /* 0: the journal, before any file of ours exists beside the original. */
-    if (write_journal(n.jr, in_crc, in_size, rcrc, rsz, keep_date) < 0) {
+    if (write_journal(n.jr, in_crc, in_size, rcrc, rsz, keep_date, backup != NULL) < 0) {
         DeleteFile((STRPTR)n.jr);
         snprintf(err, errlen, "cannot write next to the file (drawer write-protected or full?)");
         return -1;
@@ -417,10 +443,14 @@ static int save_locked(const char *path, const char *result, ULONG in_crc, LONG 
         snprintf(err, errlen, "test stop after step 3");
         return -1;
     }
-    /* 4: the old copy, then the journal. A failure leaves the journal, so the
-     * next run can finish the cleanup; the result is saved either way. */
+    /* 4: the old copy (deleted, or kept as name.bak.ext), then the journal.
+     * A failure leaves the journal, so the next run can finish the cleanup;
+     * the result is saved either way. */
     wl = strlen(warn);
-    if (!DeleteFile((STRPTR)n.old))
+    if (backup && !Rename((STRPTR)n.old, (STRPTR)backup))
+        snprintf(warn + wl, warnlen > wl ? warnlen - wl : 0, "%sthe original could not be renamed to %s; it is in %s",
+                 wl ? ", " : "", FilePart((STRPTR)backup), FilePart((STRPTR)n.old));
+    else if (!backup && !DeleteFile((STRPTR)n.old))
         snprintf(warn + wl, warnlen > wl ? warnlen - wl : 0, "%sthe original is still in %s", wl ? ", " : "",
                  FilePart((STRPTR)n.old));
     else if (!DeleteFile((STRPTR)n.jr))
@@ -429,8 +459,8 @@ static int save_locked(const char *path, const char *result, ULONG in_crc, LONG 
     return warn[0] ? 1 : 0;
 }
 
-int io_save(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date, int wait,
-            char *warn, int warnlen, char *err, int errlen)
+int io_save(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date, const char *backup,
+            int wait, char *warn, int warnlen, char *err, int errlen)
 {
     struct SignalSemaphore *s = io_save_lock(wait);
     int r;
@@ -441,7 +471,58 @@ int io_save(const char *path, const char *result, ULONG in_crc, LONG in_size, in
         snprintf(err, errlen, "cannot create the save lock (out of memory); nothing was changed");
         return -1;
     }
-    r = save_locked(path, result, in_crc, in_size, keep_date, warn, warnlen, err, errlen);
+    r = save_locked(path, result, in_crc, in_size, keep_date, backup, warn, warnlen, err, errlen);
+    io_save_unlock(s);
+    return r;
+}
+
+/* name.bak.ext: ImageOptim's "name~bak.ext" with a dot, because "~" is the
+ * NOT of AmigaDOS patterns (a Shell command would take the name for a pattern). */
+int io_backup_name(const char *path, char *out, int len)
+{
+    const char *file = (const char *)FilePart((STRPTR)path), *dot = strrchr(file, '.');
+    int stem = dot && dot > file ? (int)(dot - path) : (int)strlen(path);
+    return snprintf(out, len, "%.*s.bak%s", stem, path, dot && dot > file ? dot : "") < len;
+}
+
+int io_is_backup_name(const char *name)
+{
+    const char *file = (const char *)FilePart((STRPTR)name), *dot = strrchr(file, '.');
+    int n = dot && dot > file ? (int)(dot - file) : (int)strlen(file);
+    return n >= 5 && !strncasecmp(file + n - 4, ".bak", 4);
+}
+
+int io_revert(const char *path, const char *backup, LONG size, int wait, char *err, int errlen)
+{
+    struct SignalSemaphore *s = io_save_lock(wait);
+    char tmp[1100];
+    ULONG crc;
+    LONG got;
+    int r = -1;
+    if (s == (struct SignalSemaphore *)-1)
+        return IO_SAVE_BUSY;
+    if (!s) {
+        snprintf(err, errlen, "cannot create the save lock (out of memory); nothing was changed");
+        return -1;
+    }
+    if (snprintf(tmp, sizeof(tmp), "%s.io-revert", path) >= (int)sizeof(tmp))
+        snprintf(err, errlen, "name too long");
+    else if (io_crc_file(backup, &crc, &got) < 0)
+        snprintf(err, errlen, "%s is gone", FilePart((STRPTR)backup));
+    else if (size >= 0 && got != size)
+        snprintf(err, errlen, "%s is not the kept original (its size changed); nothing was changed",
+                 FilePart((STRPTR)backup));
+    else if (exists(tmp))
+        snprintf(err, errlen, "a file named %s is in the way; nothing was changed", FilePart((STRPTR)tmp));
+    else if (exists(path) && !Rename((STRPTR)path, (STRPTR)tmp))
+        snprintf(err, errlen, "cannot rename the optimized file (in use or protected?)");
+    else if (!Rename((STRPTR)backup, (STRPTR)path)) {
+        Rename((STRPTR)tmp, (STRPTR)path);
+        snprintf(err, errlen, "cannot rename %s back", FilePart((STRPTR)backup));
+    } else {
+        DeleteFile((STRPTR)tmp);
+        r = 0;
+    }
     io_save_unlock(s);
     return r;
 }
