@@ -1,0 +1,36 @@
+; ImageOptim longer run: a mixed set with large images, 4 jobs, a second run,
+; lossy with Again, attributes. Execute RAM:io/run-io <results drawer>
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir {OUT}/out6 {OUT}/out7
+MakeDir RAM:iot6 RAM:iot7
+Copy img/long/#? RAM:iot6 QUIET
+Copy img/a.png "RAM:iot6/zdjêcie ¿ó³w.png"
+FileNote "RAM:iot6/zdjêcie ¿ó³w.png" "keep me"
+Protect "RAM:iot6/zdjêcie ¿ó³w.png" e SUB
+Copy RAM:iot6/#? RAM:iot7 QUIET
+Echo "== set" >{OUT}/log.txt
+List RAM:iot6 LFORMAT "%n %l %a %c" >>{OUT}/log.txt
+Echo "== run 1, JOBS 4" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot6 JOBS 4 >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+List RAM:iot6 LFORMAT "%n %l %a %c" >>{OUT}/log.txt
+Echo "== run 2 (new process)" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot6 >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+Echo "== lossy with Again" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot7 LOSSY AGAIN >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+List RAM:iot7 LFORMAT "%n %l %a %c" >>{OUT}/log.txt
+Copy RAM:iot6/~(zdj#?) {OUT}/out6 QUIET
+Copy RAM:iot7/~(zdj#?) {OUT}/out7 QUIET
+Copy "RAM:iot6/zdjêcie ¿ó³w.png" {OUT}/out6/pl.png
+List T: PAT=ImageOptim#? LFORMAT "%n" >{OUT}/t-left.txt
+Echo "== done" >>{OUT}/log.txt

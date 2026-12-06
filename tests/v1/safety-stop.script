@@ -1,0 +1,7 @@
+; Queue the 4000x3000 JPEG in the window through ARexx; Stop is clicked by
+; hand while its first tool works.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+RAM:io/rexxsend IMAGEOPTIM.1 ADD RAM:S/huge.jpg >>{OUT}/log.txt

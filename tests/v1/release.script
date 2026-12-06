@@ -1,0 +1,28 @@
+; The release archive as a user gets it: unpacked (v1: the ZIP with UnZip; Pi:
+; staged unpacked, the Pi has no UnZip) into RAM:Inst, checked with apkg run
+; --check, a JPEG optimized from the Shell; the rest by hand (start from the
+; icon, a PNG through the window, both pictures opened in MultiView, quit),
+; then Execute RAM:io/release-end <OUT>. Everything under RAM:.
+.key OUT/A,ZIP
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:Inst RAM:Pics
+Echo "== start" >{OUT}/log.txt
+If "{ZIP}" EQ ""
+  Copy RAM:io/Inst RAM:Inst ALL QUIET
+Else
+  UnZip -q {ZIP} -d RAM:Inst
+  List {ZIP} LFORMAT "%n %l" >>{OUT}/log.txt
+EndIf
+List RAM:Inst ALL LFORMAT "%p%n %l" >>{OUT}/log.txt
+Echo "== apkg run --check" >>{OUT}/log.txt
+RAM:io/apkg/apkg run --check RAM:Inst/ImageOptim >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Copy img/a.png RAM:Pics/p.png
+Copy img/a.jpg RAM:Pics/j.jpg
+Echo "== JPEG from the Shell" >>{OUT}/log.txt
+Version RAM:Inst/ImageOptim/ImageOptim >>{OUT}/log.txt
+RAM:Inst/ImageOptim/ImageOptim RAM:Pics/j.jpg >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt

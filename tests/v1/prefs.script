@@ -1,0 +1,30 @@
+; ImageOptim settings check, part 1: the window started from the Shell with no
+; saved settings; the settings are then changed and saved by hand (see the
+; run's README), the program quit and started again from its icon in
+; Wanderer. Part 2 is prefs-cli. Any ImageOptim.prefs found in ENVARC: is kept
+; in RAM:io/prefs-before and put back by prefs-cli.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:P
+Copy img/a.jpg RAM:P/c1.jpg
+Copy img/a.jpg RAM:P/c2.jpg
+Copy img/a.jpg RAM:P/c3.jpg
+Echo "== start" >{OUT}/log.txt
+If EXISTS ENVARC:ImageOptim.prefs
+  Copy ENVARC:ImageOptim.prefs RAM:io/prefs-before
+  Echo "ENVARC:ImageOptim.prefs existed, kept" >>{OUT}/log.txt
+EndIf
+Delete ENV:ImageOptim.prefs ENVARC:ImageOptim.prefs QUIET
+; a tool icon for the Workbench start (any tool icon starts the file it belongs to)
+If EXISTS SYS:Utilities/Clock.info
+  Copy SYS:Utilities/Clock.info RAM:io/ImageOptim/ImageOptim.info
+Else
+  If EXISTS SYS:Prefs/Time.info
+    Copy SYS:Prefs/Time.info RAM:io/ImageOptim/ImageOptim.info
+  EndIf
+EndIf
+List RAM:io/ImageOptim LFORMAT "%n %l" >>{OUT}/log.txt
+Run RAM:io/ImageOptim/ImageOptim

@@ -1,0 +1,16 @@
+; Put the user's settings back as they were, each location from its own copy.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Copy RAM:gui-log.txt {OUT}/gui-log.txt
+Delete ENV:ImageOptim.prefs ENVARC:ImageOptim.prefs QUIET
+If EXISTS RAM:io/bak-env
+  Copy RAM:io/bak-env ENV:ImageOptim.prefs
+EndIf
+If EXISTS RAM:io/bak-envarc
+  Copy RAM:io/bak-envarc ENVARC:ImageOptim.prefs
+EndIf
+Echo "== restored" >>{OUT}/log.txt
+List ENV: ENVARC: PAT=ImageOptim#? >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt

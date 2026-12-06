@@ -1,0 +1,104 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:34:13 +0100
+Subject: [PATCH] pngcrush: ImageOptim's changes (grayscale check, no MNG)
+
+Title: pngcrush: ImageOptim's changes (grayscale check, no MNG)
+Repository: pngcrush
+Base-Commit: archive pngcrush-1.8.10.tar.gz sha256 ed8dc4759d5067ebf53a2a5188eff1e8ad10262737cf50516cccf8c60d220b6d
+Requires: none
+Author: ImageOptim (pngcrush/pngcrush.patch at ImageOptim 8a4651e), carried by tomaszstaniak
+Date: 2026-12-04
+Upstream-Status: local-only
+Scope: generic
+
+Problem:
+  ImageOptim builds pngcrush 1.8.10 with its own patch: pngcrush_examine_pixels_fn
+  sets make_gray = 2 once a row is examined, the unused MNG branch is removed, and
+  the version text says the build is modified. The AROS tool should behave like
+  ImageOptim's.
+Solution:
+  ImageOptim's pngcrush.patch applied with patch(1) (its hunks sit about 35 lines
+  lower in the 1.8.10 release archive), except the removal of the new_mng
+  declaration: ImageOptim links its own libpng without MNG features, so the
+  PNGCRUSH_LOCO code that still uses new_mng is compiled out there; with the
+  bundled libpng 1.6.26 it is compiled in and needs the variable.
+Validation:
+  Applies to the pinned archive; build and runtime recorded separately.
+Removal:
+  When ImageOptim drops the patch.
+---
+ pngcrush.c | 11 ++++++-----
+ 1 file changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/pngcrush.c b/pngcrush.c
+index 6bc89a2..3708527 100644
+--- a/pngcrush.c
++++ b/pngcrush.c
+@@ -1479,7 +1479,7 @@ static int copy_idat = 0; /* = 1 to simply copy the IDAT chunk data */
+ #endif
+ 
+ #ifndef LIBPNG_UNIFIED
+-#include <png.h>
++#include "png.h"
+ #define PNGCRUSH_TIMER_UINT_API extern unsigned int PNGAPI
+ #define PNGCRUSH_TIMER_VOID_API extern void PNGAPI
+ #else
+@@ -2807,7 +2807,6 @@ void pngcrush_pause(void)
+         char keystroke;
+         fprintf(STDERR, "Press [ENTER] key to continue.\n");
+         keystroke = (char) getc(stdin);
+-        keystroke = keystroke;  /* stifle compiler warning */
+     }
+ }
+ 
+@@ -3196,7 +3195,6 @@ void pngcrush_write_png(png_structp write_pointer, png_bytep data,
+ static void pngcrush_flush(png_structp png_ptr)
+ {
+    /* Do nothing. */
+-   PNGCRUSH_UNUSED(png_ptr)
+ }
+ 
+ 
+@@ -3249,6 +3247,7 @@ void pngcrush_examine_pixels_fn(png_structp png_ptr, png_row_infop
+       if ((row_info->color_type == 2 || row_info->color_type == 6) &&
+           make_gray == 1) /* RGB */
+       {
++        make_gray = 2;
+         if (row_info->bit_depth == 8)
+           {
+             int incr=3;
+@@ -3334,6 +3333,7 @@ void pngcrush_examine_pixels_fn(png_structp png_ptr, png_row_infop
+                make_opaque == 1))
+       {
+         i = (int) row_info->rowbytes-1;
++        make_gray = 2;
+ 
+         if (row_info->bit_depth == 8)
+           {
+@@ -8283,7 +8283,7 @@ png_uint_32 pngcrush_measure_idat(png_structp png_ptr)
+               printf("   Reading %c%c%c%c chunk.\n",
+                   chunk_name[0],chunk_name[1],chunk_name[2],chunk_name[3]);
+ 
+-        if (new_mng)
++        if (0)
+         {
+           const png_byte png_DHDR[5] = {  68, 72, 68, 82, '\0' };
+           const png_byte png_DEFI[5] = {  68, 69, 70, 73, '\0' };
+@@ -8593,7 +8593,7 @@ png_uint_32 pngcrush_measure_idat(png_structp png_ptr)
+                 { 77, 69, 78, 68, '\0' };
+             if (!png_memcmp(chunk_name, png_MEND, 4))
+             {
+-                if (new_mng)
++                if (0)
+                 {
+                     png_free(mng_ptr,bb);
+                     return (0);
+@@ -8671,6 +8671,7 @@ void print_version_info(void)
+        * immediately after this sentence: */
+       " |    Copyright (C) 1998-2002, 2006-2016 Glenn Randers-Pehrson\n"
+       " |    Portions Copyright (C) 2005 Greg Roelofs\n"
++      " | Modified version for ImageOptim.\n"
+       " | This is a free, open-source program.  Permission is irrevocably\n"
+       " | granted to everyone to use this version of pngcrush without\n"
+       " | payment of any fee.\n"

@@ -1,0 +1,21 @@
+; A drawer where no file can be made: RESULTS: write-protected with Lock
+; (the volume is unlocked again at once). The command line must fail and leave
+; the file as it was, with nothing beside it.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== write-protected volume" >>{OUT}/log.txt
+MakeDir RESULTS:wp
+Copy RAM:io/img/a.png RESULTS:wp/a.png
+Lock RESULTS: ON
+Echo "Lock rc $RC" >RAM:wp-log.txt
+Echo probe >RESULTS:wp/probe
+Echo "probe write rc $RC" >>RAM:wp-log.txt
+RAM:io/ImageOptim/ImageOptim RESULTS:wp/a.png DEBUG >>RAM:wp-log.txt
+Echo "ImageOptim rc $RC" >>RAM:wp-log.txt
+Lock RESULTS: OFF
+Type RAM:wp-log.txt >>{OUT}/log.txt
+List RESULTS:wp LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RESULTS:wp/a.png {OUT}/wp-a-after.png
+Delete RESULTS:wp ALL QUIET

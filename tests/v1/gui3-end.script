@@ -1,0 +1,9 @@
+; After window check 3: what is on the disks and the window's tool log.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== end" >>{OUT}/log.txt
+List RAM:Drop RAM:A1 RAM:A2 RAM:Big LFORMAT "%p%n %l" >>{OUT}/log.txt
+Copy RAM:gui-log.txt {OUT}/gui-log.txt
+List T: >{OUT}/t-left.txt

@@ -1,0 +1,41 @@
+id              = "imageoptim"
+version         = "@VERSION@"
+revision        = @REVISION@
+summary         = "Makes PNG, JPEG, GIF and SVG files smaller"
+category        = "graphics/convert"
+license         = "GPL-2.0-or-later; compressors: own licences"
+kind            = "app"
+arch            = "@ARCH@"
+abi             = "v1"
+subdir          = "ImageOptim"
+icon            = "ImageOptim.info"
+depends         = []
+depends_checked = true
+
+[[requires_system]]
+type = "library"
+id   = "muimaster.library"
+
+[[requires_system]]
+type = "library"
+id   = "freetype2.library"
+
+[[requires_system]]
+type = "library"
+id   = "posixc.library"
+
+[[requires_system]]
+type = "library"
+id   = "stdc.library"
+
+[[requires_system]]
+type = "library"
+id   = "stdcio.library"
+
+[launch]
+executable = "ImageOptim"
+mode       = "workbench"
+
+[source]
+repository = "https://github.com/tomaszstaniak/aros-imageoptim"
+revision   = "@TAG@"

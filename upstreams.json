@@ -1,0 +1,56 @@
+{
+  "repositories": {
+    "imageoptim": {
+      "url": "https://github.com/ImageOptim/ImageOptim.git",
+      "commit": "8a4651e14ca53022f6a318071d08bb132fc56ce9"
+    },
+    "gifsicle": {
+      "url": "https://github.com/pornel/giflossy.git",
+      "commit": "ad823b820f5d6b667e6c34985d9be033a7ae5d9b"
+    },
+    "zopfli": {
+      "url": "https://github.com/ImageOptim/zopfli.git",
+      "commit": "ba79a6547d7c82b8ec43911b19168afaf2767100"
+    },
+    "jpegoptim": {
+      "url": "https://github.com/tjko/jpegoptim.git",
+      "commit": "5ee8faccb87456231cbd975faa7f75e0fdf74840"
+    },
+    "mozjpeg": {
+      "url": "https://github.com/ImageOptim/mozjpeg-cocoa.git",
+      "commit": "260b65c31187eb4e0be2e35e4714374e992b954a"
+    },
+    "oxipng": {
+      "url": "https://github.com/shssoichiro/oxipng",
+      "commit": "e1db84fd9745f3320c08b883e4942cd5b30b98a6"
+    },
+    "pngquant": {
+      "url": "https://github.com/pornel/pngquant.git",
+      "commit": "515575a1e2389f18dd1cef8f3865854bc98495a1"
+    },
+    "libimagequant": {
+      "url": "https://github.com/ImageOptim/libimagequant.git",
+      "commit": "6e9805761851f1a8320380b9f563961f892ec6ba"
+    },
+    "advancecomp": {
+      "url": "https://github.com/amadvance/advancecomp.git",
+      "commit": "3b3492d66c61b4576c67cad69af238b0616b8fc4"
+    },
+    "pngcrush": {
+      "archive": "https://downloads.sourceforge.net/project/pmt/pngcrush/old-versions/1.8/1.8.10/pngcrush-1.8.10.tar.gz",
+      "sha256": "ed8dc4759d5067ebf53a2a5188eff1e8ad10262737cf50516cccf8c60d220b6d"
+    },
+    "svgcleaner": {
+      "url": "https://github.com/RazrFalcon/svgcleaner.git",
+      "commit": "575eac74400a5ac45c912b144f0c002aa4a0135f"
+    },
+    "guetzli": {
+      "url": "https://github.com/google/guetzli.git",
+      "commit": "214f2bb42abf5a577c079d00add5d6cc470620d3"
+    },
+    "zunekit": {
+      "url": "https://github.com/tomaszstaniak/zunekit.git",
+      "commit": "3bffc5be2aefae900216ddec92f0790264b9b01f"
+    }
+  }
+}

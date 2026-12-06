@@ -1,0 +1,9 @@
+; After the window check of the release archive: sizes, what runs, T:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== end" >>{OUT}/log.txt
+List RAM:Pics LFORMAT "%n %l" >>{OUT}/log.txt
+Status >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt

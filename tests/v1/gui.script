@@ -1,0 +1,16 @@
+; ImageOptim window and ARexx check. Starts the window, then by hand: drop
+; RAM:Drop on the window; Execute RAM:io/rexx-check <results drawer> before and
+; after pressing Again.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:Drop
+Copy img/a.png "RAM:Drop/zdjêcie ¿ó³w.png"
+Copy img/a.jpg RAM:Drop/a.jpg
+SetEnv CHARSET ISO-8859-2
+Echo "== start" >{OUT}/log.txt
+GetEnv CHARSET >>{OUT}/log.txt
+List RAM:Drop LFORMAT "%n %l" >>{OUT}/log.txt
+Run >NIL: ImageOptim/ImageOptim

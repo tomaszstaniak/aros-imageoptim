@@ -1,0 +1,42 @@
+; ImageOptim on the Raspberry Pi (AArch64 ABIv1): every compressor through the
+; command line (PNG, JPEG, GIF, SVG, with Again), a lossy JPEG with Guetzli
+; (settings in ENV: for this boot only), then the window with a Polish name in
+; the system's set (ENV:CHARSET for this boot only); the rest by hand, then
+; Execute RAM:io/pi-end <OUT>. Everything under RAM:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Copy POOLINPUT: RAM:io ALL QUIET
+Cd RAM:io
+MakeDir RAM:P RAM:Drop
+Copy img/a.png RAM:P/a.png
+Copy img/a.jpg RAM:P/a.jpg
+Copy img/a.gif RAM:P/a.gif
+Copy img/a.svg RAM:P/a.svg
+Copy img/a.jpg RAM:P/g.jpg
+Echo "== start" >{OUT}/log.txt
+Version RAM:io/ImageOptim/ImageOptim >>{OUT}/log.txt
+List RAM:P LFORMAT "%n %l" >>{OUT}/log.txt
+Echo "== CLI, four types, AGAIN" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/a.png RAM:P/a.jpg RAM:P/a.gif RAM:P/a.svg AGAIN DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+If EXISTS ENV:ImageOptim.prefs
+  Copy ENV:ImageOptim.prefs RAM:io/bak-env
+EndIf
+Copy RAM:io/guetzli.prefs ENV:ImageOptim.prefs
+Echo "== CLI, lossy JPEG with Guetzli" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/g.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Delete ENV:ImageOptim.prefs QUIET
+If EXISTS RAM:io/bak-env
+  Copy RAM:io/bak-env ENV:ImageOptim.prefs
+EndIf
+List RAM:P LFORMAT "%n %l" >>{OUT}/log.txt
+If EXISTS ENV:CHARSET
+  Copy ENV:CHARSET RAM:io/bak-charset
+EndIf
+SetEnv CHARSET ISO-8859-2
+Copy img/a.png "RAM:Drop/zdjêcie ¿ó³wia z wakacji na pla¿y w £ebie 2026.png"
+Copy img/a.jpg RAM:Drop/b.jpg
+Run >RAM:gui-log.txt RAM:io/ImageOptim/ImageOptim RAM:Drop GUI DEBUG

@@ -1,0 +1,34 @@
+; The save lock held by a CLI while the window gets a file through ARexx.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== lock held by a CLI" >>{OUT}/rexx.txt
+SetEnv ImageOptimTestPauseInSave 90
+; Run cannot redirect to the FAT results drive ("filesystem action type unknown")
+Run >RAM:Other/cli-x.txt RAM:io/ImageOptim/ImageOptim RAM:Other/x.png
+; Up to 60 s for the CLI to reach its save (the journal appears); a CLI
+; that did not start ends the check with a message, not a hang.
+Set n 0
+Lab w1
+If NOT EXISTS RAM:Other/x.png.io-journal
+  If VAL $n GE 60
+    UnSetEnv ImageOptimTestPauseInSave
+    Echo "FAIL: no journal after 60 s, the CLI did not reach its save; its output:" >>{OUT}/rexx.txt
+    Type RAM:Other/cli-x.txt >>{OUT}/rexx.txt
+    Skip done
+  EndIf
+  Wait 1
+  Eval $n + 1 TO T:io-n
+  Set n `Type T:io-n`
+  Skip w1 BACK
+EndIf
+UnSetEnv ImageOptimTestPauseInSave
+Echo "CLI is inside its save" >>{OUT}/rexx.txt
+RAM:io/rexxsend IMAGEOPTIM.1 ADD RAM:Other/y.png >>{OUT}/rexx.txt
+Wait 15
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:Other/y.png >>{OUT}/rexx.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/rexx.txt
+Type RAM:Other/cli-x.txt >>{OUT}/rexx.txt
+Lab done
+Delete T:io-n QUIET

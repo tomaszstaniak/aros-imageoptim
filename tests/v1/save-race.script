@@ -1,0 +1,59 @@
+; ImageOptim save: a second process during a save, an interruption right after
+; the rename, a refused delete of .io-old. Execute RAM:io/run-io <results drawer>
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir {OUT}/out
+MakeDir RAM:iot5
+Echo "== T1: a second process while the first is inside its save" >{OUT}/log.txt
+Copy img/a.png RAM:iot5/r.png
+SetEnv ImageOptimTestPauseInSave 20
+Run >RAM:iot5/first.txt ImageOptim/ImageOptim RAM:iot5/r.png DEBUG
+Lab w1
+If NOT EXISTS RAM:iot5/r.png.io-journal
+  Wait 1
+  Skip w1 BACK
+EndIf
+Echo "journal of the first process seen:" >>{OUT}/log.txt
+List RAM:iot5 PAT=r#? LFORMAT "%n %l" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot5/r.png >>{OUT}/log.txt
+Echo "second rc $RC" >>{OUT}/log.txt
+UnSetEnv ImageOptimTestPauseInSave
+Wait 5
+Echo "first process:" >>{OUT}/log.txt
+Type RAM:iot5/first.txt >>{OUT}/log.txt
+List RAM:iot5 PAT=r#? LFORMAT "%n %l" >>{OUT}/log.txt
+Echo "== T2: stopped right after the rename; comment and protection" >>{OUT}/log.txt
+Copy img/a.png RAM:iot5/s.png
+FileNote RAM:iot5/s.png "keep me"
+Protect RAM:iot5/s.png e SUB
+SetEnv ImageOptimTestSaveStop 3
+ImageOptim/ImageOptim RAM:iot5/s.png >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+UnSetEnv ImageOptimTestSaveStop
+List RAM:iot5 PAT=s#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot5/s.png >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:iot5 PAT=s#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+Echo "== T3: .io-old cannot be deleted (original delete-protected), then allowed" >>{OUT}/log.txt
+Copy img/a.png RAM:iot5/p.png
+FileNote RAM:iot5/p.png "keep me too"
+Protect RAM:iot5/p.png d SUB
+List RAM:iot5 PAT=p#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot5/p.png >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:iot5 PAT=p#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:iot5/p.png >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:iot5 PAT=p#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+Protect RAM:iot5/p.png.io-old d ADD
+ImageOptim/ImageOptim RAM:iot5/p.png >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:iot5 PAT=p#? LFORMAT "%n %l %p %c" >>{OUT}/log.txt
+Copy RAM:iot5/r.png {OUT}/out/r.png
+Copy RAM:iot5/s.png {OUT}/out/s.png
+Copy RAM:iot5/p.png {OUT}/out/p.png
+List T: PAT=ImageOptim#? LFORMAT "%n" >{OUT}/t-left.txt
+Echo "== done" >>{OUT}/log.txt

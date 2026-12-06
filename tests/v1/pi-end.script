@@ -1,0 +1,19 @@
+; After the window check on the Pi: ARexx, sizes, the window's tool log; the
+; character set put back.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== ARexx" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:Drop/b.jpg >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 3
+Echo "== end" >>{OUT}/log.txt
+List RAM:Drop LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:gui-log.txt {OUT}/gui-log.txt
+UnSetEnv CHARSET
+If EXISTS RAM:io/bak-charset
+  Copy RAM:io/bak-charset ENV:CHARSET
+EndIf
+List T: >{OUT}/t-left.txt

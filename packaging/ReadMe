@@ -1,0 +1,171 @@
+ImageOptim for AROS
+===================
+
+ImageOptim makes PNG, JPEG, GIF and SVG files smaller. It runs several
+compressors on each file and keeps the smallest result. By default the
+pictures look exactly the same afterwards; only the way they are stored
+changes. If you allow it, lossy mode makes files much smaller at the cost
+of a small loss of quality.
+
+This is the AROS version of ImageOptim 1.9.3 for macOS. The window works
+like the original, and there is also a Shell command and an ARexx port.
+
+This package is for @TARGET@.
+
+
+Installing
+----------
+
+With the package manager: "apkg install imageoptim", or find ImageOptim in
+PkgManager.
+
+By hand: unpack the archive anywhere. Keep the Tools drawer next to the
+ImageOptim program, because the compressors are in it. The program needs
+freetype2.library, which AROS includes.
+
+
+Using the window
+----------------
+
+Double-click the ImageOptim icon. Drop files or whole drawers onto the
+window, or click Add... and pick files. Drawers are searched for PNG, JPEG,
+GIF and SVG files, including the drawers inside them.
+
+Each file gets a row showing its state, its size now and how much was
+saved. The line under the list adds up the savings. Click a row to see that
+file's sizes before and after, and which compressor won.
+
+  Again        runs the selected files once more, harder (or all finished
+               files when none is selected). A second run often saves a
+               little more.
+  Stop         stops the work. A compressor that is already running
+               finishes first, which can take a moment with big pictures.
+               Files that were stopped stay exactly as they were.
+
+Right-click a row for Open drawer, Optimize again and Delete. Double-click
+a row to open its drawer. Delete and Delete completed (Edit menu) only take
+rows off the list; they never delete your pictures.
+
+
+What happens to your files
+--------------------------
+
+ImageOptim writes the smaller file in place of the original. The original
+is not kept: there is no Trash on AROS, so once a file has been optimized,
+the old version is gone. Work on copies if you want to keep originals.
+
+A file is only replaced after the new version has been written in full and
+checked. If the disk is full or write-protected, or if another program
+changes the file while ImageOptim works on it, the original is left alone
+and the row says what went wrong.
+
+By default ImageOptim removes metadata: EXIF data (camera, GPS position,
+rotation), colour profiles and comments. Switch this off in Settings if
+you need that information.
+
+
+Settings
+--------
+
+Choose Settings... in the Tools menu. The General page has lossy mode, the
+optimization level (Fast to Insane; slower levels save a little more), how
+many files are worked on at once and whether files keep their date. The
+JPEG, PNG, GIF and SVG pages choose the compressors for each format and the
+quality limits for lossy mode:
+
+  JPEG  Maximum quality: the highest quality a lossy JPEG keeps.
+  PNG   Minimum quality: pngquant gives up rather than go below it.
+  GIF   Quality of the lossy GIF compression.
+
+Guetzli is a very slow JPEG compressor that only runs in lossy mode.
+
+  Save    keeps the settings, also after a restart.
+  Use     keeps them until AROS is restarted.
+  Cancel  forgets the changes.
+
+The settings apply to the next files you start. Files already being worked
+on keep the settings they started with.
+
+Lossy minification in the Tools menu switches lossy mode for this window
+only and is not saved. That makes it easy to try one lossy run with Again
+without changing what your saved settings or your Shell scripts use.
+
+
+The Shell command
+-----------------
+
+  ImageOptim FILES/M,GUI/S,LOSSY/S,LOSSLESS/S,QUALITY/N,LEVEL/N,
+             KEEPMETADATA/S,STRIPMETADATA/S,PRESERVEDATES/S,AGAIN/S,
+             JOBS/N,TOOLS/K,QUIET/S,DEBUG/S
+
+Give it files, drawers or patterns:
+
+  ImageOptim Work:Photos
+  ImageOptim #?.png AGAIN
+  ImageOptim holiday.jpg LOSSY QUALITY 75
+
+The command uses the settings saved in the window. The options change them
+for that one command: LOSSY or LOSSLESS, KEEPMETADATA or STRIPMETADATA,
+QUALITY (for all formats), LEVEL (0 to 6) and JOBS (files at once).
+PRESERVEDATES keeps each file's date. AGAIN runs every file twice. QUIET
+prints only problems; DEBUG prints the command line of every compressor.
+GUI, or no files at all, opens the window instead.
+
+Ctrl-C stops, in the same way as the Stop button. The return code is 0 when
+everything went well, 5 when you stopped it or a file lost its date or
+comment, and 10 when a file could not be optimized.
+
+
+ARexx
+-----
+
+While the window is open it has an ARexx port, IMAGEOPTIM.1:
+
+  ADD FILES/M/A    add files or drawers; RESULT is the number of files
+  STATUS FILE/A    RESULT: state, size before, size now, percent saved and
+                   the compressor that won (or the error)
+  AGAIN [FILE]     run one file again, or every finished file
+  QUEUECOUNT       RESULT: files waiting or being worked on
+  QUIT             close ImageOptim
+
+The port answers any program that sends ARexx messages. To run ARexx
+scripts you need a Rexx interpreter or host that runs them. The RX command
+that comes with mainline AROS does not run scripts on its own.
+
+
+Differences from the macOS version
+----------------------------------
+
+- No Trash: optimized files replace the originals for good (see above).
+- Guetzli only runs in lossy mode. On the Mac it can recompress a JPEG
+  even with lossy mode off.
+- The Lossy minification menu item is for the current window only; on the
+  Mac it changes the saved setting.
+- Open drawer opens the file's drawer but cannot select the file in it.
+- PNGOUT and SVGO are not included. PNGOUT is closed source and SVGO needs
+  Node.js.
+
+
+Known issues
+------------
+
+Stop waits for the running compressor to finish. With a big picture and a
+slow level that can take a while. Please report any other problem at
+https://github.com/tomaszstaniak/aros-imageoptim/issues
+
+
+Credits and licence
+-------------------
+
+ImageOptim is by Kornel Lesinski and contributors, under the GNU General
+Public License version 2 or later. The AROS version is by Tomasz Staniak,
+under the same licence.
+
+The compressors are zopflipng, OxiPNG, AdvPNG, PNGCrush, pngquant,
+MozJPEG's jpegtran, jpegoptim, Guetzli, Gifsicle and svgcleaner. Each is a
+separate program with its own licence. The Licences drawer lists every part
+of this package, its licence and where its source comes from. This software
+is based in part on the work of the Independent JPEG Group.
+
+Source code, including all AROS changes:
+https://github.com/tomaszstaniak/aros-imageoptim

@@ -1,0 +1,29 @@
+; Release checks, part 1. Settings: ENV: and ENVARC: start with different
+; values (JPEG quality 70 in use, 90 saved); the user's own files are kept in
+; RAM:io/bak-* and put back by safety-end. Then the window is started with
+; DEBUG; the rest by hand (see the run's README) with safety-use,
+; safety-save, safety-stop, safety-wp and safety-end in that order.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:P RAM:S
+Copy img/a.jpg RAM:P/u0.jpg
+Copy img/a.jpg RAM:P/u1.jpg
+Copy img/a.jpg RAM:P/u2.jpg
+Copy img/huge.jpg RAM:S/huge.jpg
+Echo "== start" >{OUT}/log.txt
+If EXISTS ENV:ImageOptim.prefs
+  Copy ENV:ImageOptim.prefs RAM:io/bak-env
+  Echo "user ENV file kept" >>{OUT}/log.txt
+EndIf
+If EXISTS ENVARC:ImageOptim.prefs
+  Copy ENVARC:ImageOptim.prefs RAM:io/bak-envarc
+  Echo "user ENVARC file kept" >>{OUT}/log.txt
+EndIf
+Copy RAM:io/env-70.prefs ENV:ImageOptim.prefs
+Copy RAM:io/envarc-90.prefs ENVARC:ImageOptim.prefs
+Echo "== CLI before the window (ENV 70, ENVARC 90)" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/u0.jpg DEBUG >>{OUT}/log.txt
+Run >RAM:gui-log.txt RAM:io/ImageOptim/ImageOptim GUI DEBUG

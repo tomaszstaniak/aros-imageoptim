@@ -1,0 +1,70 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Fri, 4 Dec 2026 23:05:18 +0100
+Subject: [PATCH] zopflipng: try filter strategies in a loop without
+ libdispatch
+
+Title: zopflipng: try filter strategies in a loop without libdispatch
+Repository: zopfli
+Base-Commit: ba79a6547d7c82b8ec43911b19168afaf2767100
+Requires: none
+Author: tomaszstaniak
+Date: 2026-12-04
+Upstream-Status: candidate
+Scope: generic (any system without libdispatch); needed for AROS
+
+Problem:
+  ImageOptim's zopfli fork includes <dispatch/dispatch.h> unconditionally and
+  runs the filter strategy trials with dispatch_apply and a block. AROS has no
+  libdispatch and GCC has no blocks, so zopflipng_lib.cc does not compile.
+Solution:
+  Keep dispatch_apply on Apple systems; elsewhere run the same body in a plain
+  for loop. The result is identical, the trials run one after another.
+Validation:
+  Builds and links for AROS x86_64 ABIv1 (GCC 10.5, SDK nightly 20261124).
+  Runtime not run yet.
+Removal:
+  Permanent for non-Apple builds.
+---
+ src/zopflipng/zopflipng_lib.cc | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/src/zopflipng/zopflipng_lib.cc b/src/zopflipng/zopflipng_lib.cc
+index ab052cd..af4858e 100644
+--- a/src/zopflipng/zopflipng_lib.cc
++++ b/src/zopflipng/zopflipng_lib.cc
+@@ -265,7 +265,9 @@ unsigned TryOptimize(
+ 
+   return 0;
+ }
+- #include <dispatch/dispatch.h>
++#ifdef __APPLE__
++#include <dispatch/dispatch.h>
++#endif
+ // Use fast compression to check which PNG filter strategy gives the smallest
+ // output. This allows to then do the slow and good compression only on that
+ // filter type.
+@@ -293,14 +295,23 @@ unsigned AutoChooseFilterStrategy(const std::vector<unsigned char>& image,
+   size_t sizes_data[numstrategies];
+   size_t *sizes = sizes_data;
+ 
++#ifdef __APPLE__
+   dispatch_apply(numstrategies, dispatch_get_global_queue(0, 0), ^(size_t i){
++#else
++  // No libdispatch: try the strategies one after another.
++  for (size_t i = 0; i < (size_t)numstrategies; i++) {
++#endif
+     std::vector<unsigned char> out;
+     out.clear();
+     unsigned error = TryOptimize(image, w, h, inputstate, bit16, keep_colortype,
+                                  origfile, strategies[i], false, windowsize, 0,
+                                  &out);
+     sizes[i] = error ? 0 : out.size();
++#ifdef __APPLE__
+   });
++#else
++  }
++#endif
+ 
+   for (int i = 1; i < numstrategies; i++) {
+     if (sizes[i]==0) continue;

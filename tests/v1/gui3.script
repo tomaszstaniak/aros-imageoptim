@@ -1,0 +1,24 @@
+; ImageOptim window check 3: names drawn in UTF-8 (zk_list) with the File column
+; filling the width; Add with ASL from a relative drawer (two drawers with a
+; different a.png each: RAM:A1 from a.jpg, RAM:A2 the 16925-byte one); Delete and Delete completed; Lossy switched while a JPEG
+; works (jpegoptim's arguments in gui-log.txt), then Again. Starts the window
+; with DEBUG from RAM:A1; the rest by hand (see the run's README), then
+; Execute RAM:io/gui3-end <OUT>.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:Drop RAM:A1 RAM:A2 RAM:Big
+Copy img/a.png "RAM:Drop/zdjêcie ¿ó³wia z wakacji na pla¿y w £ebie 2026.png"
+Copy img/a.jpg RAM:Drop/a.jpg
+Copy img/b.png RAM:A1/a.png
+Copy img/a.png RAM:A2/a.png
+Copy img/big.jpg RAM:Big/big.jpg
+Copy img/huge.jpg RAM:Big/huge.jpg
+SetEnv CHARSET ISO-8859-2
+Echo "== start" >{OUT}/log.txt
+GetEnv CHARSET >>{OUT}/log.txt
+List RAM:Drop RAM:A1 RAM:A2 RAM:Big LFORMAT "%p%n %l" >>{OUT}/log.txt
+Cd RAM:A1
+Run >RAM:gui-log.txt RAM:io/ImageOptim/ImageOptim GUI DEBUG

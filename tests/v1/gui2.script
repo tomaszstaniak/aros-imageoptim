@@ -1,0 +1,21 @@
+; ImageOptim window check 2: long national name, selection and Again, the save
+; lock held by a CLI, a single icon drop, Add with ASL. Starts the window; the rest
+; by hand (see the run's README).
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:Drop RAM:Icon RAM:Other
+Copy img/a.png "RAM:Drop/zdjêcie ¿ó³wia z wakacji na pla¿y w £ebie 2026.png"
+Copy img/a.jpg RAM:Drop/a.jpg
+Copy img/a.png RAM:Icon/b.png
+Copy SYS:Prefs/Env-Archive/SYS/def_Picture.info RAM:Icon/b.png.info
+Copy img/a.png RAM:Other/x.png
+Copy img/a.png RAM:Other/y.png
+Copy img/a.png RAM:Other/z.png
+SetEnv CHARSET ISO-8859-2
+Echo "== start" >{OUT}/log.txt
+GetEnv CHARSET >>{OUT}/log.txt
+List RAM:Drop LFORMAT "%n %l" >>{OUT}/log.txt
+Run >NIL: ImageOptim/ImageOptim

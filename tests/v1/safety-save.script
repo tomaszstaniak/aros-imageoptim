@@ -1,0 +1,14 @@
+; After Save with quality 95 refused by ENVARC: both files, the leftovers
+; beside them, and a new command line process.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== after the refused Save" >>{OUT}/log.txt
+Echo "-- ENV" >>{OUT}/log.txt
+Type ENV:ImageOptim.prefs >>{OUT}/log.txt
+Echo "-- ENVARC" >>{OUT}/log.txt
+Type ENVARC:ImageOptim.prefs >>{OUT}/log.txt
+List ENV: ENVARC: PAT=ImageOptim#? >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/u2.jpg DEBUG >>{OUT}/log.txt
+Delete ENVARC:ImageOptim.prefs.new

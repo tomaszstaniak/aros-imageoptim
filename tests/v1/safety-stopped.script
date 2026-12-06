@@ -1,0 +1,10 @@
+; After Stop: the file as it is now (compared with the input on the host),
+; what is beside it, and the job's state.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== after Stop" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:S/huge.jpg >>{OUT}/log.txt
+List RAM:S LFORMAT "%n %l" >>{OUT}/log.txt
+Copy RAM:S/huge.jpg {OUT}/huge-after-stop.jpg

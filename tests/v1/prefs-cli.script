@@ -1,0 +1,33 @@
+; ImageOptim settings check, part 2 (after the window saved its settings):
+; the saved file, then the command line with the saved settings, with
+; LOSSLESS, and with LOSSY and LOSSLESS together (refused); the saved file is
+; unchanged by the command line. Restores ENVARC:ImageOptim.prefs as it was.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== saved ENVARC" >>{OUT}/log.txt
+Type ENVARC:ImageOptim.prefs >>{OUT}/log.txt
+Echo "== saved ENV" >>{OUT}/log.txt
+Type ENV:ImageOptim.prefs >>{OUT}/log.txt
+Echo "== cli, saved settings" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/c1.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== cli, LOSSLESS" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/c2.jpg LOSSLESS DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== cli, LOSSY LOSSLESS" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/c3.jpg LOSSY LOSSLESS >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== ENV after the command line" >>{OUT}/log.txt
+Type ENV:ImageOptim.prefs >>{OUT}/log.txt
+List RAM:P LFORMAT "%n %l" >>{OUT}/log.txt
+Copy ENVARC:ImageOptim.prefs {OUT}/ImageOptim.prefs
+Delete ENV:ImageOptim.prefs ENVARC:ImageOptim.prefs QUIET
+If EXISTS RAM:io/prefs-before
+  Copy RAM:io/prefs-before ENVARC:ImageOptim.prefs
+  Copy RAM:io/prefs-before ENV:ImageOptim.prefs
+EndIf
+Echo "== restored" >>{OUT}/log.txt
+List ENVARC: PAT=ImageOptim#? >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt

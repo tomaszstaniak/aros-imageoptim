@@ -1,0 +1,26 @@
+# Cross toolchain file for AROS, every target of scripts/abi.sh. Compilers and
+# paths come from IO_TC, IO_SDK, IO_ARCH, IO_CROSS and IO_CCNAME, which the
+# build scripts export for the target being built.
+set(CMAKE_SYSTEM_NAME Generic)
+set(CMAKE_SYSTEM_PROCESSOR $ENV{IO_ARCH})
+set(_tc $ENV{IO_TC})
+set(_sdk $ENV{IO_SDK})
+set(_x $ENV{IO_CROSS})
+if("$ENV{IO_CCNAME}" STREQUAL "clang")
+  set(CMAKE_C_COMPILER ${_tc}/${_x}-clang)
+  set(CMAKE_CXX_COMPILER ${_tc}/${_x}-clang++)
+  # The SDK headers default to X/Open 500, which hides setenv (mozjpeg).
+  set(_extra "-fsigned-char -femulated-tls -D_GNU_SOURCE")
+else()
+  set(CMAKE_C_COMPILER ${_tc}/${_x}-gcc)
+  set(CMAKE_CXX_COMPILER ${_tc}/${_x}-g++)
+  set(_extra "")
+endif()
+set(CMAKE_AR ${_tc}/${_x}-ar)
+set(CMAKE_RANLIB ${_tc}/${_x}-ranlib)
+set(CMAKE_C_FLAGS_INIT "--sysroot=${_sdk} -O2 ${_extra} $ENV{IO_PREFIX_MAP}")
+set(CMAKE_CXX_FLAGS_INIT "--sysroot=${_sdk} -O2 ${_extra} $ENV{IO_PREFIX_MAP}")
+set(CMAKE_FIND_ROOT_PATH ${_sdk})
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)

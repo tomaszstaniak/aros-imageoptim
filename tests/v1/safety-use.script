@@ -1,0 +1,13 @@
+; After Use with quality 75: both files and a new command line process. Then
+; ENVARC: is made to refuse the next save (a drawer where its new copy goes).
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== after Use" >>{OUT}/log.txt
+Echo "-- ENV" >>{OUT}/log.txt
+Type ENV:ImageOptim.prefs >>{OUT}/log.txt
+Echo "-- ENVARC" >>{OUT}/log.txt
+Type ENVARC:ImageOptim.prefs >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:P/u1.jpg DEBUG >>{OUT}/log.txt
+MakeDir ENVARC:ImageOptim.prefs.new
