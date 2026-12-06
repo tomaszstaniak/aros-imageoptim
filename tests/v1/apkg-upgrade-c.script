@@ -1,0 +1,13 @@
+; Upgrade check, part 3: apkg run and ARexx QUIT, then removal.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+RAM:io/apkg/apkg --root RAM:PT run imageoptim >>{OUT}/log.txt
+Wait 20
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+RAM:io/apkg/apkg --root RAM:PT remove imageoptim >>{OUT}/log.txt
+Echo "remove rc $RC" >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt

@@ -1,0 +1,15 @@
+; Upgrade check, part 1: install the catalogue's current imageoptim into RAM:PT.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:PT RAM:Pics
+Copy img/a.png RAM:Pics/x.png
+Copy img/a.png RAM:Pics/q.png
+Copy img/a.svg RAM:Pics/s.svg
+Copy img/a.jpg RAM:Pics/j.jpg
+Echo "== part 1" >{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT update >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT install imageoptim >>{OUT}/log.txt
+Echo "install rc $RC" >>{OUT}/log.txt
