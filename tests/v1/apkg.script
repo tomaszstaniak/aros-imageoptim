@@ -1,0 +1,30 @@
+; ImageOptim from the public catalogue: apkg update, install into the package
+; root RAM:PT, show, verify, a PNG from the installed program in the Shell,
+; apkg run (the window) and ARexx QUIT, remove. Everything under RAM:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:PT RAM:Pics
+Copy img/a.png RAM:Pics/x.png
+Echo "== apkg" >{OUT}/log.txt
+Date >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT update >>{OUT}/log.txt
+Echo "update rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT install imageoptim >>{OUT}/log.txt
+Echo "install rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT show imageoptim >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT verify imageoptim >>{OUT}/log.txt
+Echo "verify rc $RC" >>{OUT}/log.txt
+RAM:PT/imageoptim/ImageOptim RAM:Pics/x.png >>{OUT}/log.txt
+Echo "shell rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT run imageoptim >>{OUT}/log.txt
+Wait 20
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+RAM:io/apkg/apkg --root RAM:PT remove imageoptim >>{OUT}/log.txt
+Echo "remove rc $RC" >>{OUT}/log.txt
+List RAM:PT ALL >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt
