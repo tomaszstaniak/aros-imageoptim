@@ -18,6 +18,7 @@
 #include "io_engine.h"
 #include "io_proc.h"
 #include "io_save.h"
+#include "io_results.h"
 
 void io_settings_default(io_settings *s)
 {
@@ -37,6 +38,11 @@ void io_settings_default(io_settings *s)
     s->svgcleaner = 1;
     s->guetzli = 0;                /* GuetzliEnabled: not set, NO */
     s->jobs = 4;
+    s->low_priority = 0;
+    s->col_original = 0;
+    s->col_size = 1;
+    s->col_savings = 1;
+    s->col_tool = 0;
     strcpy(s->tooldir, "PROGDIR:Tools");
 }
 
@@ -234,6 +240,17 @@ static void plan(io_job *j, int again)
     j->nsteps = n;
     j->step = 0;
     j->run_level = level;
+    {
+        /* Job.m setSettingsHash: what the tools will do to this file. */
+        int v[12];
+        ULONG h = io_hash(IO_HASH_START, "aros1", 5);
+        v[0] = j->type; v[1] = level; v[2] = s->lossy; v[3] = s->jpeg_max_quality;
+        v[4] = s->png_min_quality; v[5] = s->gif_quality; v[6] = s->strip_png; v[7] = s->strip_jpeg;
+        v[8] = n; v[9] = v[10] = v[11] = 0;
+        h = io_hash(h, v, sizeof(v));
+        h = io_hash(h, j->steps, (int)(n * sizeof(j->steps[0])));
+        j->settings_hash = h;
+    }
 }
 
 static const char *tool_prog(enum io_tool t)
@@ -469,6 +486,9 @@ static void end_run(io_job *j)
         }
     } else {
         j->runs++;
+        /* Job.m saveResultAndUpdateStatus: remembered when every tool ran */
+        if (j->step >= j->nsteps)
+            io_results_add(j->crc_input, j->size_input, j->settings_hash);
         set_state(j, IO_NOGAIN, "File cannot be optimized any further");
     }
     finish_job(j);
@@ -525,13 +545,24 @@ static int start_step(io_job *j)
         set_state(j, IO_FAILED, "Can't write a working copy in T:");
         return -1;
     }
-    if (io_proc_start(p, prog, tool_prog(t), args, j->out, q->sig, err, sizeof(err)) < 0) {
+    if (io_proc_start(p, prog, tool_prog(t), args, j->out, q->sig, j->set.low_priority, err, sizeof(err)) < 0) {
         snprintf(msg, sizeof(msg), "%s failed to start (%s)", tool_prog(t), err);
         set_state(j, IO_FAILED, msg);
         return -1;
     }
-    if (q->log)
+    if (q->log) {
         q->log(j, tool_prog(t), args, q->changed_data);
+        if (j->set.low_priority) {
+            /* the priority the process got, for DEBUG */
+            struct Process *pr;
+            Forbid();
+            pr = p->exited ? NULL : p->proc;
+            snprintf(msg, sizeof(msg), "runs at priority %d", pr ? pr->pr_Task.tc_Node.ln_Pri : 0);
+            Permit();
+            if (pr)
+                q->log(j, tool_prog(t), msg, q->changed_data);
+        }
+    }
     snprintf(msg, sizeof(msg), "Started %s", tool_prog(t));
     snprintf(j->message, sizeof(j->message), "%s", msg);
     notify(j);
@@ -651,6 +682,15 @@ static void begin_run(io_job *j)
         return;
     }
     snprintf(j->best, sizeof(j->best), "%s", in);
+    if (io_results_known(j->crc_input, j->size_input, j->settings_hash)) {
+        /* Job.m: "Skipping, because it has been optimized before" */
+        remove_work(j);
+        j->runs++;
+        set_state(j, IO_NOGAIN, "File cannot be optimized any further");
+        j->running = 0;
+        q->active--;
+        return;
+    }
     advance(j);
 }
 
@@ -676,6 +716,7 @@ void io_queue_free(io_queue *q)
     if (q->sig >= 0)
         FreeSignal(q->sig);
     q->head = NULL;
+    io_results_free();
 }
 
 static int same_file(const char *a, const char *b)

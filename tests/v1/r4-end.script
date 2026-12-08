@@ -1,0 +1,7 @@
+; End of the r4 test: the files the test made outside RAM: removed by name.
+.key OUT/A
+.bra {
+.ket }
+Delete ENVARC:ImageOptim.results ENVARC:ImageOptim.prefs ENV:ImageOptim.prefs QUIET
+List ENVARC:ImageOptim#? ENV:ImageOptim#? >>{OUT}/end.txt
+Echo "end done" >>{OUT}/end.txt

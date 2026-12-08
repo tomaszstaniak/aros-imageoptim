@@ -76,7 +76,7 @@ parts.append(("svgcleaner (Tools/svgcleaner)", f"github.com/RazrFalcon/svgcleane
 parts.append(("Guetzli (Tools/guetzli)", f"github.com/google/guetzli {pin('guetzli')}",
               "Apache-2.0", copy(R / "work/guetzli/LICENSE", "guetzli-Apache-2.0.txt")))
 
-# libpng and zlib, linked into guetzli, advpng (the SDK's static libraries),
+# libpng and zlib, linked into guetzli, advpng (the SDK's static libraries; zlib also into ImageOptim),
 # pngcrush (its own copies) and pngquant (libpng-sys, libz-sys)
 crates_src = sorted(B.glob("rust/*/cargo-home/registry/src/*"))
 png_h = next((p / "vendor/png.h" for d in crates_src for p in d.glob("libpng-sys-*") if (p / "vendor/png.h").exists()),
@@ -85,7 +85,7 @@ png_h = next((p / "vendor/png.h" for d in crates_src for p in d.glob("libpng-sys
 (out / "zlib-LICENSE.txt").write_text(comment_block(R / "work/pngcrush/zlib.h", "Copyright (C)", "madler@alumni.caltech.edu"))
 parts.append(("libpng (in guetzli, advpng, pngcrush, pngquant)", "PNG Reference Library", "libpng licence version 2",
               "libpng-LICENSE.txt"))
-parts.append(("zlib (in advpng, guetzli, pngcrush, pngquant, oxipng)", "zlib", "zlib licence", "zlib-LICENSE.txt"))
+parts.append(("zlib (in ImageOptim, advpng, guetzli, pngcrush, pngquant, oxipng)", "zlib", "zlib licence", "zlib-LICENSE.txt"))
 
 # Compiled into the ImageOptim program from zunekit
 parts.append(("zunekit (window classes compiled into ImageOptim)", "github.com/tomaszstaniak/zunekit",

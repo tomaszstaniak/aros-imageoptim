@@ -50,7 +50,7 @@
     },
     "zunekit": {
       "url": "https://github.com/tomaszstaniak/zunekit.git",
-      "commit": "3bffc5be2aefae900216ddec92f0790264b9b01f"
+      "commit": "dfb8e2733a56218259004a310f2de0a00780aca3"
     }
   }
 }

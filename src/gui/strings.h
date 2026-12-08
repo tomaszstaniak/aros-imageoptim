@@ -92,7 +92,28 @@
     S(MSG_E_TYPE, "File is neither PNG, GIF nor JPEG", "File is neither PNG, GIF nor JPEG") \
     S(MSG_E_OPTIMIZED, "Optimized successfully with %s", "Optimized successfully with %@") \
     S(MSG_E_REVERTED, "Reverted to original", "Reverted to original") \
-    S(MSG_E_STOPPED, "Stopped", "")
+    S(MSG_E_STOPPED, "Stopped", "") \
+    S(MSG_COL_ORIGINAL, "Original size", "Original Size") \
+    S(MSG_COL_OPTIMIZED, "Optimized size", "Optimized Size") \
+    S(MSG_COL_TOOL, "Best tool", "Best tool") \
+    S(MSG_MENU_COLUMNS, "Show columns", "Show Columns") \
+    S(MSG_MENU_COPY, "Copy", "Copy") \
+    S(MSG_MENU_DATAURL, "Copy as Data URL", "Copy as Data URL") \
+    S(MSG_MENU_PASTE, "Paste", "Paste") \
+    S(MSG_MENU_SELECTALL, "Select all", "Select All") \
+    S(MSG_MENU_QUICKLOOK, "Quick Look", "Quick Look") \
+    S(MSG_P_LOWPRI, "Run the compressors at low priority", "") \
+    S(MSG_P_LOWPRI_HINT, "Other programs stay quick; optimizing waits while they are busy.", "") \
+    S(MSG_ASL_PASTE, "Save the pasted picture as PNG", "") \
+    S(MSG_REQ_EXISTS, "%s already exists.", "") \
+    S(MSG_REQ_REPLACE_BTN, "_Replace|_Cancel", "") \
+    S(MSG_REQ_CLIP, "The clipboard could not be used.", "") \
+    S(MSG_REQ_NODT, "No datatype can read this picture.", "") \
+    S(MSG_REQ_MEM, "There is not enough memory for this picture.", "") \
+    S(MSG_REQ_WRITE, "The picture could not be saved.\n%s", "") \
+    S(MSG_REQ_PASTE_EMPTY, "The clipboard holds no picture and no file names.", "") \
+    S(MSG_REQ_DATAURL, "Copy as Data URL takes finished files of up to 100 KB.", "") \
+    S(MSG_REQ_NOVIEWER, "MultiView could not be started.", "")
 
 enum io_msg {
 #define S(id, en, up) id,

@@ -12,7 +12,7 @@ objs=()
 # zunekit: work/zunekit (scripts/bootstrap.sh zunekit) unless IO_ZUNEKIT names another checkout.
 export IO_ZUNEKIT=${IO_ZUNEKIT:-$R/work/zunekit}
 Z=$IO_ZUNEKIT/src
-for f in engine/io_engine engine/io_proc engine/io_save engine/io_prefs cli/main gui/gui; do
+for f in engine/io_engine engine/io_proc engine/io_save engine/io_prefs engine/io_results cli/main gui/gui gui/clip; do
   o=$O/$(basename $f).o
   "$CC" "${CFLAGS[@]}" -Wextra -Wno-unused-parameter -Wno-pointer-sign -Wno-cast-function-type -Werror=implicit-function-declaration -I"$Z" -I"$SDK/include/freetype" -c "$S/$f.c" -o "$o"
   objs+=("$o")
@@ -31,5 +31,5 @@ for f in zk_table zk_list zk_list_core zk_dragout zk_dragout_core zk_drop; do
   "$CC" "${CFLAGS[@]}" -Wno-pointer-sign -I"$Z" -I"$SDK/include/freetype" -c "$Z/$f.c" -o "$o"
   objs+=("$o")
 done
-"$CC" --sysroot="$SDK" -o "$B/bin/ImageOptim" "${objs[@]}" "$STACK_O" "$O/libzktext.a" -lfreetype2 -lm
+"$CC" --sysroot="$SDK" -o "$B/bin/ImageOptim" "${objs[@]}" "$STACK_O" "$O/libzktext.a" -lfreetype2 -lz -lm
 check_undef "$B/bin/ImageOptim"

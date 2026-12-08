@@ -54,6 +54,10 @@ if [ "$name" = release ]; then
   a=$(find "$P/apkg-x" -type f -name apkg | head -1); mkdir -p "$P/apkg"; cp "$a" "$P/apkg/apkg"; rm -rf "$P/apkg-x"
 fi
 if [ "$name" = keep ]; then cp "$R/tests/v1/keep-end.script" "$P/keep-end"; fi
+if [ "$name" = r4 ]; then
+  cp "$R/tests/v1/r4-end.script" "$P/r4-end"
+  sips -s format png "$P/img/a.jpg" --out "$P/img/b.png" >/dev/null
+fi
 if [ "$name" = pi ]; then
   cp "$R/tests/v1/pi-end.script" "$P/pi-end"
   printf 'LossyEnabled=1\nJpegOptimMaxQuality=85\nGuetzliEnabled=1\n' > "$P/guetzli.prefs"
@@ -79,4 +83,5 @@ fi
 cp "$R/tests/v1/$name.script" "$P/run-io"
 for x in rexx-check rexx-lock rexx-status; do cp "$R/tests/v1/$x.script" "$P/$x"; done
 [ -f "$B/rexxsend" ] && cp "$B/rexxsend" "$P/"
+[ -f "$B/clipput" ] && cp "$B/clipput" "$P/"
 echo "$P"

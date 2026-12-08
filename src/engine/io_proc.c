@@ -19,13 +19,16 @@ static void proc_exit(IPTR rc, IPTR data)
 }
 
 int io_proc_start(io_proc *p, const char *path, const char *name, const char *args,
-                  const char *outfile, BYTE sigbit, char *err, int errlen)
+                  const char *outfile, BYTE sigbit, int low, char *err, int errlen)
 {
+    LONG pri;
     BPTR seg, in, out;
     char line[1024];
 
     memset(p, 0, sizeof(*p));
     p->parent = FindTask(NULL);
+    pri = p->parent->tc_Node.ln_Pri - (low ? 1 : 0);
+    if (pri < -128) pri = -128;
     p->sigmask = 1UL << sigbit;
     if (snprintf(line, sizeof(line), "%s\n", args) >= (int)sizeof(line)) {
         snprintf(err, errlen, "%s: argument line too long", name);
@@ -49,7 +52,7 @@ int io_proc_start(io_proc *p, const char *path, const char *name, const char *ar
                                 NP_Cli, TRUE, NP_Arguments, (IPTR)line,
                                 NP_Input, (IPTR)in, NP_Output, (IPTR)out, NP_Error, (IPTR)out,
                                 NP_CloseInput, TRUE, NP_CloseOutput, TRUE, NP_CloseError, FALSE,
-                                NP_StackSize, 65536,
+                                NP_StackSize, 65536, NP_Priority, pri,
                                 NP_HomeDir, (IPTR)BNULL,
                                 NP_ExitCode, (IPTR)proc_exit, NP_ExitData, (IPTR)p,
                                 TAG_END);

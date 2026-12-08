@@ -22,6 +22,10 @@ typedef struct io_settings {
                                 moves it to the Trash, which AROS does not have */
     int zopfli, oxipng, advpng, pngcrush, jpegoptim, jpegtran, gifsicle, svgcleaner, guetzli;
     int jobs;                /* RunConcurrentFiles (4) */
+    int low_priority;        /* RunLowPriority (NO): compressors one priority below the program */
+    /* The window's optional columns (AROS; ImageOptim keeps them with its
+     * table): Original Size, Optimized Size, Savings, Best tool. */
+    int col_original, col_size, col_savings, col_tool;
     char tooldir[256];       /* drawer of the compressors */
 } io_settings;
 
@@ -60,6 +64,7 @@ typedef struct io_job {
     char note[160];          /* what io_recover() did before this run, or empty */
     char warning[160];       /* saved, but metadata or the old copy could not be handled */
     ULONG crc_input;         /* content this run started from */
+    ULONG settings_hash;     /* steps and parameters of this run (io_results.h) */
     LONG size_original;      /* size before the first run (byteSizeOriginal) */
     LONG size_input;         /* size at the start of this run */
     LONG size_best;          /* current best (wipInput) */

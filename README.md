@@ -26,7 +26,12 @@ it.
 Start ImageOptim from its icon and drop pictures or whole drawers onto the window, or use
 Add... to pick files. Every file gets a row with its new size and how much was saved.
 Again runs the selected files once more at a higher level, which often saves a little
-more. Right-click a row to open the file's drawer.
+more. Right-click a row to open the file's drawer or to look at the picture in MultiView.
+
+Copy puts a file's picture on the clipboard, and Copy as Data URL puts the file there as
+text for a web page. Paste takes a picture from the clipboard, for example a screenshot
+copied in AROS Capture, saves it as a PNG file and optimizes it. ImageOptim also remembers
+the files it could not make smaller, so a drawer you add again goes quickly.
 
 The smaller file replaces the original. AROS has no Trash, so the Mac's way back is a setting
 here: with Keep originals on, the original stays next to the file as `name.bak.ext`, and

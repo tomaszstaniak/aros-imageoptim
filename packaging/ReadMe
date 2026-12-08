@@ -33,7 +33,9 @@ GIF and SVG files, including the drawers inside them.
 
 Each file gets a row showing its state, its size now and how much was
 saved. The line under the list adds up the savings. Click a row to see that
-file's sizes before and after, and which compressor won.
+file's sizes before and after, and which compressor won. Tools, Show columns
+adds the original size and the winning compressor as columns of their own,
+or hides the ones you do not need; the window remembers your choice.
 
   Again        runs the selected files once more, harder (or all finished
                files when none is selected). A second run often saves a
@@ -42,9 +44,28 @@ file's sizes before and after, and which compressor won.
                finishes first, which can take a moment with big pictures.
                Files that were stopped stay exactly as they were.
 
-Right-click a row for Open drawer, Optimize again, Revert to original and
-Delete. Double-click a row to open its drawer. Delete and Delete completed (Edit menu) only take
-rows off the list; they never delete your pictures.
+Right-click a row for Open drawer, Quick Look, Optimize again, Revert to
+original, Copy and Delete. Double-click a row to open its drawer. Quick Look
+(Amiga+Y) shows the picture in MultiView. Delete and Delete completed (Edit
+menu) only take rows off the list; they never delete your pictures. Select
+all (Amiga+A) selects every row.
+
+
+Copy and paste
+--------------
+
+Copy (Amiga+C) puts the picture of the selected file on the clipboard, so
+you can paste it into a paint program. Transparent parts become white.
+
+Copy as Data URL puts the file itself on the clipboard as text, ready for
+an HTML or CSS file (data:image/png;base64,...). It takes finished files of
+up to 100 KB.
+
+Paste (Amiga+V) works the other way round. When the clipboard holds a
+picture, for example one you copied in AROS Capture, ImageOptim asks where
+to save it, writes it as a PNG file and optimizes it straight away. When
+the clipboard holds text, each line is taken as the name of a file or
+drawer to add.
 
 
 What happens to your files
@@ -63,6 +84,12 @@ the file again keeps the first original, not the in-between versions: an
 existing .bak file is never overwritten, it stays the original to go back
 to, also in a later session. Drawer searches skip .bak files.
 
+ImageOptim remembers the files it could not make any smaller, so adding
+the same drawer again does not run every compressor over them a second
+time. Again, a lossy run or other settings still run them. The list is
+kept in ENVARC:ImageOptim.results; delete that file to make ImageOptim
+forget it.
+
 A file is only replaced after the new version has been written in full and
 checked. If the disk is full or write-protected, or if another program
 changes the file while ImageOptim works on it, the original is left alone
@@ -78,10 +105,11 @@ Settings
 
 Choose Settings... in the Tools menu. The General page has lossy mode, the
 optimization level (Fast to Insane; slower levels save a little more), how
-many files are worked on at once, whether files keep their date, and Keep
-originals. The
-JPEG, PNG, GIF and SVG pages choose the compressors for each format and the
-quality limits for lossy mode:
+many files are worked on at once, whether files keep their date, Keep
+originals, and whether the compressors run at low priority. At low
+priority other programs stay quick while ImageOptim works, and ImageOptim
+waits whenever they are busy. The JPEG, PNG, GIF and SVG pages choose the
+compressors for each format and the quality limits for lossy mode:
 
   JPEG  Maximum quality: the highest quality a lossy JPEG keeps.
   PNG   Minimum quality: pngquant gives up rather than go below it.
@@ -175,6 +203,8 @@ Differences from the macOS version
 - The Lossy minification menu item is for the current window only; on the
   Mac it changes the saved setting.
 - Open drawer opens the file's drawer but cannot select the file in it.
+- Copy puts the picture on the clipboard; on the Mac it copies the file
+  names. Quick Look uses MultiView.
 - PNGOUT and SVGO are not included. PNGOUT is closed source and SVGO needs
   Node.js.
 

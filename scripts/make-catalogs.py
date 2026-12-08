@@ -168,7 +168,7 @@ def main():
             continue
         ct = OUT / f"{lang}.ct"
         with ct.open("w", encoding=codec) as f:
-            f.write(f"## version $VER: ImageOptim.catalog 1.0 (06.12.2026)\n## codeset {mib}\n## language {native}\n;\n")
+            f.write(f"## version $VER: ImageOptim.catalog 1.0 (08.12.2026)\n## codeset {mib}\n## language {native}\n;\n")
             f.writelines(lines)
         (OUT / lang).mkdir(exist_ok=True)
         subprocess.run([flexcat, str(cd), str(ct), "CATALOG", str(OUT / lang / "ImageOptim.catalog"), "QUIET"], check=True)

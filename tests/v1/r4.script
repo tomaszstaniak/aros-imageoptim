@@ -1,0 +1,40 @@
+; 1.9.3-r4, command line part: files found optimal are remembered
+; (ENVARC:ImageOptim.results) and not run again with the same settings; Again
+; and other settings run them; RunLowPriority starts the compressors one
+; priority below the program. The window part (columns, Select all, Copy,
+; Copy as Data URL, Paste, Quick Look) by hand. Files under RAM:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:Q
+Copy img/a.png RAM:Q/q.png
+Copy img/a.gif RAM:Q/q.gif
+Echo "== before: results file" >{OUT}/log.txt
+List ENVARC:ImageOptim#? LFORMAT "%n %l" >>{OUT}/log.txt
+Echo "== run 1" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== run 2" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List ENVARC:ImageOptim.results LFORMAT "%n %l" >>{OUT}/log.txt
+Echo "== run 3: remembered, no tool should start" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== run 4: AGAIN runs the tools" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/q.png AGAIN DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== run 5: LOSSY, other settings, runs the tools" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/q.gif LOSSY DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List ENVARC:ImageOptim.results LFORMAT "%n %l" >>{OUT}/log.txt
+Copy ENVARC:ImageOptim.results {OUT}/results.bin
+Echo "== low priority" >>{OUT}/log.txt
+Echo "RunLowPriority=1" >ENV:ImageOptim.prefs
+Copy img/a.jpg RAM:Q/p.jpg
+RAM:io/ImageOptim/ImageOptim RAM:Q/p.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Delete ENV:ImageOptim.prefs QUIET
+Echo "== done" >>{OUT}/log.txt

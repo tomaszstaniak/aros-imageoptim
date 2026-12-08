@@ -10,6 +10,7 @@
  * through zunekit's zk_list, so a national letter is drawn as itself whatever
  * the screen font's own set; control characters are replaced in the display
  * only, so that a name cannot carry NList format codes. */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,12 +37,18 @@
 #include "../engine/io_save.h"
 #include "../version.h"
 #include "strings.h"
+#include "clip.h"
 #include <proto/locale.h>
 #include <libraries/locale.h>
+#include <proto/utility.h>
+#include <utility/date.h>
+#include <dos/dostags.h>
 
 enum {
     ID_DROP = 1, ID_ADD, ID_AGAIN, ID_STOP, ID_DELETE, ID_DELETE_DONE, ID_ABOUT, ID_LOSSY,
-    ID_ACTIVE, ID_SHOW, ID_REVERT, ID_PREFS, ID_PSAVE, ID_PUSE, ID_PCANCEL
+    ID_ACTIVE, ID_SHOW, ID_REVERT, ID_PREFS, ID_PSAVE, ID_PUSE, ID_PCANCEL,
+    ID_COPY, ID_DATAURL, ID_PASTE, ID_SELECTALL, ID_QUICKLOOK,
+    ID_COL_ORIGINAL, ID_COL_SIZE, ID_COL_SAVINGS, ID_COL_TOOL
 };
 
 struct Library *WorkbenchBase;
@@ -109,7 +116,7 @@ static const char *tr_message(const char *m, char *buf, int len)
 }
 
 static io_queue q;
-static Object *app, *win, *table, *pages, *summary, *again_b, *stop_b, *lossy_item, *drop;
+static Object *app, *win, *table, *pages, *summary, *again_b, *stop_b, *lossy_item, *drop, *menustrip;
 static char **pending;           /* names from drops, until the main loop queues them */
 static int npending, ndroplost;
 #define MAXPENDING 256
@@ -167,20 +174,37 @@ static void display_name(const char *path, char *out, int len)
     zt_free(u);
 }
 
+/* The texts of a row: Status, Size, Saved, Original size, Best tool, File.
+ * The format (make_layout) names the columns shown, with COL=: the ones the
+ * Show columns menu has on, then File last, so that NList gives it the width
+ * the others leave; MUIA_NList_Columns shows File first. Only BAR, P= and COL=
+ * are used: NList's format parser on 64-bit AROS stores its other options in
+ * the wrong fields (struct parse_format in NList_func3.c has LONG switches
+ * where ReadArgs writes IPTR; the first three fields are pointers). */
+enum { C_STATUS, C_SIZE, C_SAVED, C_ORIGINAL, C_TOOL, C_FILE };
+
 static void columns(void *ctx, APTR entry, char **col)
 {
-    static char name[512], size[32], saving[32], state[32];
+    static char name[512], size[32], saving[32], state[32], original[32], tool[80];
     io_job *j = entry;
     (void)ctx;
-    /* Format order: Status, Size, Saved, File (File last, so NList gives it
-     * the width the others leave); shown File first (COLUMN_ORDER). */
     if (!j) {
-        col[0] = (char *)tr8(MSG_COL_STATUS);
-        col[1] = (char *)tr8(MSG_COL_SIZE);
-        col[2] = (char *)tr8(MSG_COL_SAVED);
-        col[3] = (char *)tr8(MSG_COL_FILE);
+        col[C_STATUS] = (char *)tr8(MSG_COL_STATUS);
+        col[C_SIZE] = (char *)tr8(MSG_COL_SIZE);
+        col[C_SAVED] = (char *)tr8(MSG_COL_SAVED);
+        col[C_ORIGINAL] = (char *)tr8(MSG_COL_ORIGINAL);
+        col[C_TOOL] = (char *)tr8(MSG_COL_TOOL);
+        col[C_FILE] = (char *)tr8(MSG_COL_FILE);
         return;
     }
+    if (j->size_original > 0)
+        human(j->size_original, original, sizeof(original));
+    else
+        original[0] = 0;
+    if (j->state != IO_FAILED && (j->tool_smallest[0] || j->tool_ratio[0]))
+        io_job_besttool(j, tool, sizeof(tool));
+    else
+        tool[0] = 0;
     display_name(j->path, name, sizeof(name));
     snprintf(state, sizeof(state), "%s", state_text(j));
     if (j->size_best > 0)
@@ -194,10 +218,40 @@ static void columns(void *ctx, APTR entry, char **col)
         snprintf(saving, sizeof(saving), "%.1f%%", p < 0 ? 0.0 : p);
     } else
         saving[0] = 0;
-    col[0] = state;
-    col[1] = size;
-    col[2] = saving;
-    col[3] = name;
+    col[C_STATUS] = state;
+    col[C_SIZE] = size;
+    col[C_SAVED] = saving;
+    col[C_ORIGINAL] = original;
+    col[C_TOOL] = tool;
+    col[C_FILE] = name;
+}
+
+static char column_format[200];
+static signed char column_order[8];
+
+static void make_layout(const io_settings *s)
+{
+    static const struct { int col, on_off; const char *opt; } all[] = {
+        { C_STATUS, -1, "BAR" },
+        { C_ORIGINAL, offsetof(io_settings, col_original), "BAR P=\33r" },
+        { C_SIZE, offsetof(io_settings, col_size), "BAR P=\33r" },
+        { C_SAVED, offsetof(io_settings, col_savings), "BAR P=\33r" },
+        { C_TOOL, offsetof(io_settings, col_tool), "BAR" },
+    };
+    unsigned i;
+    int n = 0;
+    size_t len = 0;
+    /* MUIA_NList_Columns names the columns by their COL= numbers: File
+     * first, then the others in the order of the format */
+    column_order[n++] = C_FILE;
+    for (i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+        if (all[i].on_off >= 0 && !*(const int *)((const char *)s + all[i].on_off))
+            continue;
+        len += snprintf(column_format + len, sizeof(column_format) - len, "COL=%d %s,", all[i].col, all[i].opt);
+        column_order[n++] = (signed char)all[i].col;
+    }
+    snprintf(column_format + len, sizeof(column_format) - len, "COL=%d BAR", C_FILE);
+    column_order[n] = -1;
 }
 
 static LONG row_of(io_job *j)
@@ -578,14 +632,318 @@ static void revert_rows(void)
     (void)none;
 }
 
+/* --- clipboard, Quick Look, columns ------------------------------------ */
+
+static void clip_message(int e)
+{
+    char why[100];
+    switch (e) {
+    case CLIP_OK: return;
+    case CLIP_E_NODT: MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_NODT)); break;
+    case CLIP_E_MEM: MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_MEM)); break;
+    case CLIP_E_EMPTY: MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_PASTE_EMPTY)); break;
+    case CLIP_E_WRITE:
+        Fault(IoErr(), NULL, (STRPTR)why, sizeof(why));
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_WRITE), (IPTR)why);
+        break;
+    default: MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_CLIP)); break;
+    }
+}
+
+/* The selected rows, or the active one when none is selected. */
+static LONG next_target(LONG pos)
+{
+    if (zk_table_selected_count(table))
+        return zk_table_next_selected(table, pos);
+    return pos < 0 ? zk_table_active(table) : -1;
+}
+
+static void select_all(void)
+{
+    zk_table_select(table, -1, 1);
+    update_summary();
+}
+
+/* Copy: the picture of the first target row, as a 24-bit ILBM (what AROS
+ * Capture puts there). ImageOptim for macOS copies the file names; on AROS
+ * the picture is what other programs can paste. */
+static void copy_picture(void)
+{
+    LONG pos = next_target(-1);
+    io_job *j = pos >= 0 ? zk_table_row(table, pos) : NULL;
+    if (!j)
+        return;
+    set(app, MUIA_Application_Sleep, TRUE);
+    {
+        int e = clip_put_picture_file(j->path);
+        set(app, MUIA_Application_Sleep, FALSE);
+        clip_message(e);
+    }
+}
+
+static const char *mime_of(const io_job *j)
+{
+    switch (j->type) {
+    case IO_TYPE_PNG: return "image/png";
+    case IO_TYPE_JPEG: return "image/jpeg";
+    case IO_TYPE_GIF: return "image/gif";
+    case IO_TYPE_SVG: return "image/svg+xml";
+    default: return NULL;
+    }
+}
+
+/* MyTableView copyAsDataURI: finished files of up to 100000 bytes, 1000000
+ * in all, one data: URL per line. */
+static void copy_dataurl(void)
+{
+    static const char b64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char *out = NULL;
+    long len = 0, total = 0;
+    LONG pos = -1;
+    while ((pos = next_target(pos)) >= 0) {
+        io_job *j = zk_table_row(table, pos);
+        const char *mime;
+        UBYTE *data;
+        LONG n;
+        BPTR fh;
+        char *o;
+        long need, i;
+        if (!j || j->running || (j->state != IO_OPTIMIZED && j->state != IO_NOGAIN) || !(mime = mime_of(j)) ||
+            j->size_best <= 0 || j->size_best > 100000)
+            continue;
+        if ((total += j->size_best) > 1000000)
+            break;
+        if (!(data = malloc(j->size_best)))
+            break;
+        n = -1;
+        if ((fh = Open((STRPTR)j->path, MODE_OLDFILE))) {
+            n = Read(fh, data, j->size_best);
+            Close(fh);
+        }
+        need = len + 40 + (n + 2) / 3 * 4;
+        if (n <= 0 || !(o = realloc(out, need))) {
+            free(data);
+            continue;
+        }
+        out = o;
+        len += sprintf(out + len, "%sdata:%s;base64,", len ? "\n" : "", mime);
+        for (i = 0; i < n; i += 3) {
+            ULONG v = (ULONG)data[i] << 16 | (i + 1 < n ? (ULONG)data[i + 1] << 8 : 0) | (i + 2 < n ? data[i + 2] : 0);
+            out[len++] = b64[v >> 18 & 63];
+            out[len++] = b64[v >> 12 & 63];
+            out[len++] = i + 1 < n ? b64[v >> 6 & 63] : '=';
+            out[len++] = i + 2 < n ? b64[v & 63] : '=';
+        }
+        out[len] = 0;
+        free(data);
+    }
+    if (!len)
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_DATAURL));
+    else
+        clip_message(clip_put_text(out, len));
+    free(out);
+}
+
+/* Paste: a picture (from AROS Capture, MultiView or any program that puts an
+ * ILBM there) is saved as a PNG file the user names and then optimized;
+ * text is taken as file or drawer names, one per line. */
+static char paste_drawer[512] = "SYS:Pictures";
+
+static void paste_picture(void)
+{
+    struct FileRequester *fr;
+    struct DateStamp ds;
+    struct ClockData cd;
+    char file[64], path[1024];
+    BPTR l;
+    int e;
+    DateStamp(&ds);
+    Amiga2Date(ds.ds_Days * 86400 + ds.ds_Minute * 60 + ds.ds_Tick / TICKS_PER_SECOND, &cd);
+    snprintf(file, sizeof(file), "Pasted-%04d%02d%02d-%02d%02d%02d.png", cd.year, cd.month, cd.mday, cd.hour,
+             cd.min, cd.sec);
+    if ((l = Lock((STRPTR)paste_drawer, SHARED_LOCK)))
+        UnLock(l);
+    else
+        paste_drawer[0] = 0;
+    if (!(fr = MUI_AllocAslRequestTags(ASL_FileRequest, ASLFR_TitleText, (IPTR)tr(MSG_ASL_PASTE),
+                                       ASLFR_DoSaveMode, TRUE, ASLFR_InitialDrawer, (IPTR)paste_drawer,
+                                       ASLFR_InitialFile, (IPTR)file, TAG_DONE)))
+        return;
+    set(app, MUIA_Application_Sleep, TRUE);
+    if (MUI_AslRequestTags(fr, ASLFR_Window, (IPTR)_window(win), TAG_DONE) && fr->fr_File[0]) {
+        snprintf(paste_drawer, sizeof(paste_drawer), "%s", fr->fr_Drawer);
+        snprintf(path, sizeof(path), "%s", fr->fr_Drawer);
+        if (AddPart((STRPTR)path, (STRPTR)fr->fr_File, sizeof(path))) {
+            int go = 1;
+            if ((l = Lock((STRPTR)path, SHARED_LOCK))) {
+                UnLock(l);
+                go = MUI_Request(app, win, 0, "ImageOptim", tr(MSG_REQ_REPLACE_BTN), tr(MSG_REQ_EXISTS),
+                                 (IPTR)FilePart((STRPTR)path)) == 1;
+            }
+            if (go) {
+                e = clip_get_picture_png(path);
+                if (e == CLIP_OK) {
+                    char *a = absolute(path);
+                    if (a && npending < MAXPENDING)
+                        pending[npending++] = a;
+                    else
+                        free(a);
+                } else
+                    clip_message(e);
+            }
+        }
+    }
+    set(app, MUIA_Application_Sleep, FALSE);
+    MUI_FreeAslRequest(fr);
+    take_pending();
+}
+
+static void paste_names(void)
+{
+    char *text = clip_get_text(), *line, *next;
+    int found = 0;
+    /* Text that is not a name ("data:...", "Work2:..." of a volume that is
+     * not there) must not bring up DOS's "insert volume" requester. */
+    struct Process *me = (struct Process *)FindTask(NULL);
+    APTR oldwin = me->pr_WindowPtr;
+    me->pr_WindowPtr = (APTR)-1;
+    for (line = text; line && *line; line = next) {
+        char *end;
+        BPTR l;
+        if ((next = strchr(line, '\n')))
+            *next++ = 0;
+        else
+            next = line + strlen(line);
+        while (*line == ' ' || *line == '\t' || *line == '"')
+            line++;
+        end = line + strlen(line);
+        while (end > line && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' || end[-1] == '"'))
+            *--end = 0;
+        if (!*line || !(l = Lock((STRPTR)line, SHARED_LOCK)))
+            continue;
+        UnLock(l);
+        found++;
+        if (npending < MAXPENDING && (pending[npending] = absolute(line)))
+            npending++;
+    }
+    me->pr_WindowPtr = oldwin;
+    free(text);
+    if (!found)
+        clip_message(CLIP_E_EMPTY);
+    else
+        take_pending();
+}
+
+static void paste(void)
+{
+    switch (clip_kind()) {
+    case CLIP_PICTURE: paste_picture(); break;
+    case CLIP_TEXT: paste_names(); break;
+    default: clip_message(CLIP_E_EMPTY); break;
+    }
+}
+
+/* ImageOptim's Quick Look: the picture shown by MultiView, for the target rows
+ * (at most four windows at a time). */
+static void quick_look(void)
+{
+    LONG pos = -1;
+    int shown = 0, failed = 0;
+    while (shown < 4 && (pos = next_target(pos)) >= 0) {
+        io_job *j = zk_table_row(table, pos);
+        char cmd[1200];
+        const char *s;
+        int k;
+        BPTR in, out;
+        if (!j)
+            continue;
+        /* the name quoted for ReadArgs: * and " escaped with * */
+        k = snprintf(cmd, sizeof(cmd), "SYS:Utilities/MultiView \"");
+        for (s = j->path; *s && k < (int)sizeof(cmd) - 4; s++) {
+            if (*s == '*' || *s == '"')
+                cmd[k++] = '*';
+            cmd[k++] = *s;
+        }
+        cmd[k++] = '"';
+        cmd[k] = 0;
+        in = Open((STRPTR)"NIL:", MODE_OLDFILE);
+        out = Open((STRPTR)"NIL:", MODE_NEWFILE);
+        if (in && out && SystemTags((STRPTR)cmd, SYS_Input, (IPTR)in, SYS_Output, (IPTR)out, SYS_Asynch, TRUE,
+                                    TAG_DONE) != -1)
+            shown++;
+        else {
+            if (in) Close(in);
+            if (out) Close(out);
+            failed = 1;
+            break;
+        }
+    }
+    if (failed)
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_NOVIEWER));
+}
+
+/* Show columns: the menu's checkmarks into the settings, the table and the
+ * saved settings (ImageOptim keeps them too). The rest of the saved
+ * settings stays as saved: the window's Lossy item is not saved. */
+static Object *column_item(ULONG id)
+{
+    return menustrip ? (Object *)DoMethod(menustrip, MUIM_FindUData, id) : NULL;
+}
+
+static int item_checked(ULONG id)
+{
+    Object *o = column_item(id);
+    IPTR v = 0;
+    if (o)
+        get(o, MUIA_Menuitem_Checked, &v);
+    return v != 0;
+}
+
+static void show_columns(void)
+{
+    io_settings saved;
+    q.set.col_original = item_checked(ID_COL_ORIGINAL);
+    q.set.col_size = item_checked(ID_COL_SIZE);
+    q.set.col_savings = item_checked(ID_COL_SAVINGS);
+    q.set.col_tool = item_checked(ID_COL_TOOL);
+    make_layout(&q.set);
+    SetAttrs(table, MUIA_NList_Format, (IPTR)column_format, TAG_DONE);
+    SetAttrs(table, MUIA_NList_Columns, (IPTR)column_order, TAG_DONE);
+    io_settings_default(&saved);
+    io_prefs_load(&saved);
+    saved.col_original = q.set.col_original;
+    saved.col_size = q.set.col_size;
+    saved.col_savings = q.set.col_savings;
+    saved.col_tool = q.set.col_tool;
+    io_prefs_save(&saved, 1);
+}
+
+static void check_column_items(void)
+{
+    static const struct { ULONG id; size_t off; } items[] = {
+        { ID_COL_ORIGINAL, offsetof(io_settings, col_original) },
+        { ID_COL_SIZE, offsetof(io_settings, col_size) },
+        { ID_COL_SAVINGS, offsetof(io_settings, col_savings) },
+        { ID_COL_TOOL, offsetof(io_settings, col_tool) },
+    };
+    unsigned i;
+    for (i = 0; i < sizeof(items) / sizeof(items[0]); i++) {
+        Object *o = column_item(items[i].id);
+        if (o)
+            set(o, MUIA_Menuitem_Checked, *(int *)((char *)&q.set + items[i].off) != 0);
+    }
+}
+
 /* Menu labels: catalog IDs in nm_Label until set_menu_texts() puts the texts
  * in (MSG_COUNT + 1 marks none). */
 #define ML(id) ((STRPTR)(IPTR)((id) + 1))
 static struct NewMenu row_menu[] = {
     { NM_TITLE, ML(MSG_ROW_MENU), 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_SHOW), 0, 0, 0, (APTR)ID_SHOW },
+    { NM_ITEM, ML(MSG_MENU_QUICKLOOK), 0, 0, 0, (APTR)ID_QUICKLOOK },
     { NM_ITEM, ML(MSG_MENU_AGAIN), 0, 0, 0, (APTR)ID_AGAIN },
     { NM_ITEM, ML(MSG_MENU_REVERT), 0, 0, 0, (APTR)ID_REVERT },
+    { NM_ITEM, ML(MSG_MENU_COPY), 0, 0, 0, (APTR)ID_COPY },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_DELETE), 0, 0, 0, (APTR)ID_DELETE },
     { NM_END, NULL, 0, 0, 0, 0 }
@@ -611,7 +969,7 @@ static void row_chosen(void *ctx, IPTR id)
  * to the next run, a running file keeps the settings it started with. The
  * Lossy menu item and the checkbox here show the same value. */
 
-static Object *pwin, *p_save, *p_use, *p_cancel, *p_lossy, *p_level, *p_jobs, *p_dates, *p_keeporig, *p_jq, *p_jstrip, *p_jopt, *p_jtran, *p_guetzli,
+static Object *pwin, *p_save, *p_use, *p_cancel, *p_lossy, *p_level, *p_jobs, *p_dates, *p_keeporig, *p_lowpri, *p_jq, *p_jstrip, *p_jopt, *p_jtran, *p_guetzli,
     *p_pq, *p_pstrip, *p_zopfli, *p_oxi, *p_adv, *p_crush, *p_gq, *p_gifsicle, *p_svg;
 
 static Object *checkline(Object **o, const char *label)
@@ -667,6 +1025,8 @@ static Object *prefs_window(void)
                     Child, (IPTR)checkline(&p_dates, tr(MSG_P_DATES)),
                     Child, (IPTR)checkline(&p_keeporig, tr(MSG_P_KEEPORIG)),
                     Child, (IPTR)hint(tr(MSG_P_KEEPORIG_HINT)),
+                    Child, (IPTR)checkline(&p_lowpri, tr(MSG_P_LOWPRI)),
+                    Child, (IPTR)hint(tr(MSG_P_LOWPRI_HINT)),
                     Child, (IPTR)VSpace(0),
                 End,
                 Child, (IPTR)VGroup,
@@ -747,6 +1107,7 @@ static void prefs_show(const io_settings *s)
     set(p_jobs, MUIA_Numeric_Value, s->jobs);
     set(p_dates, MUIA_Selected, s->preserve_dates);
     set(p_keeporig, MUIA_Selected, s->keep_originals);
+    set(p_lowpri, MUIA_Selected, s->low_priority);
     set(p_jq, MUIA_Numeric_Value, s->jpeg_max_quality);
     set(p_jstrip, MUIA_Selected, s->strip_jpeg);
     set(p_jopt, MUIA_Selected, s->jpegoptim);
@@ -777,6 +1138,7 @@ static void prefs_read(io_settings *s)
     s->jobs = getv(p_jobs, MUIA_Numeric_Value);
     s->preserve_dates = getv(p_dates, MUIA_Selected) != 0;
     s->keep_originals = getv(p_keeporig, MUIA_Selected) != 0;
+    s->low_priority = getv(p_lowpri, MUIA_Selected) != 0;
     s->jpeg_max_quality = getv(p_jq, MUIA_Numeric_Value);
     s->strip_jpeg = getv(p_jstrip, MUIA_Selected) != 0;
     s->jpegoptim = getv(p_jopt, MUIA_Selected) != 0;
@@ -985,16 +1347,27 @@ static struct NewMenu menu[] = {
     { NM_ITEM, ML(MSG_MENU_AGAIN), "R", 0, 0, (APTR)ID_AGAIN },
     { NM_ITEM, ML(MSG_MENU_STOP), ".", 0, 0, (APTR)ID_STOP },
     { NM_ITEM, ML(MSG_MENU_SHOW), "D", 0, 0, (APTR)ID_SHOW },
+    { NM_ITEM, ML(MSG_MENU_QUICKLOOK), "Y", 0, 0, (APTR)ID_QUICKLOOK },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_ABOUT), "?", 0, 0, (APTR)ID_ABOUT },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_QUIT), "Q", 0, 0, (APTR)MUIV_Application_ReturnID_Quit },
     { NM_TITLE, ML(MSG_MENU_EDIT), 0, 0, 0, 0 },
+    { NM_ITEM, ML(MSG_MENU_COPY), "C", 0, 0, (APTR)ID_COPY },
+    { NM_ITEM, ML(MSG_MENU_DATAURL), 0, 0, 0, (APTR)ID_DATAURL },
+    { NM_ITEM, ML(MSG_MENU_PASTE), "V", 0, 0, (APTR)ID_PASTE },
+    { NM_ITEM, ML(MSG_MENU_SELECTALL), "A", 0, 0, (APTR)ID_SELECTALL },
+    { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_REVERT), 0, 0, 0, (APTR)ID_REVERT },
     { NM_ITEM, ML(MSG_MENU_DELETE), 0, 0, 0, (APTR)ID_DELETE },
     { NM_ITEM, ML(MSG_MENU_DELETE_DONE), 0, 0, 0, (APTR)ID_DELETE_DONE },
     { NM_TITLE, ML(MSG_MENU_TOOLS), 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_LOSSY), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_LOSSY },
+    { NM_ITEM, ML(MSG_MENU_COLUMNS), 0, 0, 0, 0 },
+    { NM_SUB, ML(MSG_COL_ORIGINAL), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_COL_ORIGINAL },
+    { NM_SUB, ML(MSG_COL_OPTIMIZED), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_COL_SIZE },
+    { NM_SUB, ML(MSG_COL_SAVED), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_COL_SAVINGS },
+    { NM_SUB, ML(MSG_COL_TOOL), 0, CHECKIT | MENUTOGGLE, 0, (APTR)ID_COL_TOOL },
     { NM_ITEM, NM_BARLABEL, 0, 0, 0, 0 },
     { NM_ITEM, ML(MSG_MENU_SETTINGS), "P", 0, 0, (APTR)ID_PREFS },
     { NM_END, NULL, 0, 0, 0, 0 }
@@ -1058,22 +1431,16 @@ static void timer_close(void)
 int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
                void (*log)(io_job *j, const char *tool, const char *args, void *data))
 {
-    /* Format order Status, Size, Saved, File; shown File, Status, Size,
-     * Saved. NList gives the last column of the format the width the others
-     * leave (its default weight), so the name takes what is left without a
-     * width option: only BAR and P= are used, because NList's format parser
-     * on 64-bit AROS stores the other options in the wrong fields (struct
-     * parse_format in NList_func3.c has LONG switches where ReadArgs writes
-     * IPTR) and PARTCOLSUBST writes past the structure. A long name is
-     * shortened in the middle by zk_list, so its extension stays. */
-    static const signed char order[] = { 3, 0, 1, 2, -1 };
+    /* Format and order from make_layout. The name takes the width the other
+     * columns leave; a long name is shortened in the middle by zk_list
+     * (column C_FILE of the texts), so its extension stays. */
     static struct zk_table_cfg tcfg = {
-        "BAR,BAR P=\33r,P=\33r,BAR",
+        NULL,
         columns, NULL, NULL, NULL, NULL,
-        1, 1UL << 3, order, 1, row_menu, row_chosen
+        1, 1UL << C_FILE, NULL, 1, row_menu, row_chosen
     };
     struct TagItem dropback[] = { { MUIA_Background, MUII_TextBack }, { TAG_DONE, 0 } };
-    Object *view, *add_b, *strip, *menustrip;
+    Object *view, *add_b, *strip;
     ULONG sigs = 0;
     int i, running = 1, rc = RETURN_OK;
 
@@ -1113,6 +1480,9 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
     h_revert.h_Entry = (HOOKFUNC)rx_revert;
     h_quit.h_Entry = (HOOKFUNC)rx_quit;
 
+    make_layout(&q.set);
+    tcfg.format = column_format;
+    tcfg.order = column_order;
     view = zk_table_new(&tcfg, &table, NULL);
     menustrip = MUI_MakeObject(MUIO_MenustripNM, (IPTR)menu, 0);
     drop = zk_drop_new(tr(MSG_DROP), "PNG, JPEG, GIF, SVG", dropback);
@@ -1163,6 +1533,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
     lossy_item = menustrip ? (Object *)DoMethod(menustrip, MUIM_FindUData, ID_LOSSY) : NULL;
     if (lossy_item)
         set(lossy_item, MUIA_Menuitem_Checked, q.set.lossy);
+    check_column_items();
 
     prefs_notify();
     DoMethod(win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)app, 2,
@@ -1215,6 +1586,15 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         case ID_SHOW: show_drawers(); break;
         case ID_REVERT: revert_rows(); break;
         case ID_ACTIVE: update_summary(); break;
+        case ID_COPY: copy_picture(); break;
+        case ID_DATAURL: copy_dataurl(); break;
+        case ID_PASTE: paste(); break;
+        case ID_SELECTALL: select_all(); break;
+        case ID_QUICKLOOK: quick_look(); break;
+        case ID_COL_ORIGINAL:
+        case ID_COL_SIZE:
+        case ID_COL_SAVINGS:
+        case ID_COL_TOOL: show_columns(); break;
         case ID_LOSSY: {
             /* For the next run, in this window only (Settings saves it); the
              * settings checkbox follows. Jobs already running keep theirs. */

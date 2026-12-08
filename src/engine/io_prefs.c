@@ -36,6 +36,11 @@ static const struct key {
     K("SvgcleanerEnabled", svgcleaner, 0, 1),
     K("GuetzliEnabled", guetzli, 0, 1),
     K("RunConcurrentFiles", jobs, 1, 8),
+    K("RunLowPriority", low_priority, 0, 1),
+    K("ShowOriginalSize", col_original, 0, 1),    /* AROS only: the window's columns */
+    K("ShowOptimizedSize", col_size, 0, 1),
+    K("ShowSavings", col_savings, 0, 1),
+    K("ShowBestTool", col_tool, 0, 1),
 #undef K
 };
 #define NKEYS (sizeof(keys) / sizeof(keys[0]))
