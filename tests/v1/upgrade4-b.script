@@ -1,0 +1,20 @@
+; r3 -> r4 upgrade, part 2: the public catalogue, apkg upgrade, verify, the
+; installed program from the Shell (the saved quality 70 is used), the
+; window through apkg run and ARexx QUIT.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== part 2" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT update >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT upgrade imageoptim >>{OUT}/log.txt
+Echo "upgrade rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT show imageoptim >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT verify imageoptim >RAM:verify.txt
+Echo "verify rc $RC" >>{OUT}/log.txt
+Search RAM:verify.txt "as installed" >>{OUT}/log.txt
+Version RAM:PT/imageoptim/ImageOptim >>{OUT}/log.txt
+Type ENVARC:ImageOptim.prefs >>{OUT}/log.txt
+RAM:PT/imageoptim/ImageOptim RAM:Pics/x.png RAM:Pics/j.jpg LOSSY DEBUG >>{OUT}/log.txt
+Echo "shell rc $RC" >>{OUT}/log.txt
+List RAM:PT/imageoptim/Catalogs >>{OUT}/log.txt

@@ -1,0 +1,19 @@
+; r3 -> r4 upgrade, part 1: imageoptim 1.9.3-r3 from the catalogue as it was
+; before r4 (index at arospkg-index f181940fcb33c452eef3ec3d2ef8772f8d0200ec) into RAM:PT, and a saved setting
+; (the user's data) that the upgrade must leave alone.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+MakeDir RAM:PT RAM:Pics
+Copy img/a.png RAM:Pics/x.png
+Copy img/a.jpg RAM:Pics/j.jpg
+Echo "JpegOptimMaxQuality=70" >ENVARC:ImageOptim.prefs
+Copy ENVARC:ImageOptim.prefs ENV:ImageOptim.prefs
+Echo "== part 1" >{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT --index-url https://raw.githubusercontent.com/tomaszstaniak/arospkg-index/f181940fcb33c452eef3ec3d2ef8772f8d0200ec/index-v3.json update >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT install imageoptim >>{OUT}/log.txt
+Echo "install rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT show imageoptim >>{OUT}/log.txt
+Version RAM:PT/imageoptim/ImageOptim >>{OUT}/log.txt
