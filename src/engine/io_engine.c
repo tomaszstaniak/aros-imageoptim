@@ -682,8 +682,9 @@ static void begin_run(io_job *j)
         return;
     }
     snprintf(j->best, sizeof(j->best), "%s", in);
-    if (io_results_known(j->crc_input, j->size_input, j->settings_hash)) {
-        /* Job.m: "Skipping, because it has been optimized before" */
+    /* Job.m: "Skipping, because it has been optimized before". Not on
+     * Again: the user asked for the tools to run. */
+    if (!again && io_results_known(j->crc_input, j->size_input, j->settings_hash)) {
         remove_work(j);
         j->runs++;
         set_state(j, IO_NOGAIN, "File cannot be optimized any further");

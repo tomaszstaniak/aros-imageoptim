@@ -1,0 +1,32 @@
+; 1.9.3-r5: Paste keeps an existing file when the PNG cannot be written
+; (pastefail forces a write error and a failed rename), and Again runs the
+; compressors on a JPEG that is remembered as optimal. Files under RAM:.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+Delete ENVARC:ImageOptim.results QUIET
+Echo "== paste with forced errors" >{OUT}/log.txt
+MakeDir RAM:P
+RAM:io/pastefail RAM:io/img/a.png RAM:P >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:P LFORMAT "%n %l" >>{OUT}/log.txt
+MakeDir RAM:Q
+Copy img/a.jpg RAM:Q/j.jpg
+Echo "== jpeg run 1" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/j.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== jpeg run 2: no gain, remembered" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/j.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== jpeg run 3: remembered, no tool should start" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/j.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Echo "== jpeg run 4: AGAIN runs jpegoptim and jpegtran" >>{OUT}/log.txt
+RAM:io/ImageOptim/ImageOptim RAM:Q/j.jpg AGAIN DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List ENVARC:ImageOptim.results LFORMAT "%n %l" >>{OUT}/log.txt
+Delete ENVARC:ImageOptim.results QUIET
+List ENVARC:ImageOptim#? >>{OUT}/log.txt
+Echo "== done" >>{OUT}/log.txt

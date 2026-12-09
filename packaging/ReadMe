@@ -59,13 +59,15 @@ you can paste it into a paint program. Transparent parts become white.
 
 Copy as Data URL puts the file itself on the clipboard as text, ready for
 an HTML or CSS file (data:image/png;base64,...). It takes finished files of
-up to 100 KB.
+up to 100 KB each, and 1 MB in all.
 
 Paste (Amiga+V) works the other way round. When the clipboard holds a
 picture, for example one you copied in AROS Capture, ImageOptim asks where
-to save it, writes it as a PNG file and optimizes it straight away. When
-the clipboard holds text, each line is taken as the name of a file or
-drawer to add.
+to save it, writes it as a PNG file and optimizes it straight away. If you
+pick a file that already exists, ImageOptim asks first, and replaces it only
+after the new PNG has been written in full: when the disk is full, the old
+file stays as it was. When the clipboard holds text, each line is taken as
+the name of a file or drawer to add.
 
 
 What happens to your files
@@ -86,9 +88,9 @@ to, also in a later session. Drawer searches skip .bak files.
 
 ImageOptim remembers the files it could not make any smaller, so adding
 the same drawer again does not run every compressor over them a second
-time. Again, a lossy run or other settings still run them. The list is
-kept in ENVARC:ImageOptim.results; delete that file to make ImageOptim
-forget it.
+time. Again always runs them, and so do a lossy run or other settings.
+The list is kept in ENVARC:ImageOptim.results; delete that file to make
+ImageOptim forget it.
 
 A file is only replaced after the new version has been written in full and
 checked. If the disk is full or write-protected, or if another program

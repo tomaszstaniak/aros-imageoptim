@@ -6,3 +6,7 @@ set -euo pipefail
 check_undef "$B/bin/rexxsend"
 "$CC" "${CFLAGS[@]}" -Wno-pointer-sign -o "$B/bin/clipput" "$R/tests/v1/clipput.c"
 check_undef "$B/bin/clipput"
+"$CC" "${CFLAGS[@]}" -Wno-pointer-sign -o "$B/bin/pastefail" "$R/tests/v1/pastefail.c" -lz
+check_undef "$B/bin/pastefail"
+"$CC" "${CFLAGS[@]}" -Wno-pointer-sign -o "$B/bin/clipfile" "$R/tests/v1/clipfile.c"
+check_undef "$B/bin/clipfile"

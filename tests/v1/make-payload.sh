@@ -84,4 +84,6 @@ cp "$R/tests/v1/$name.script" "$P/run-io"
 for x in rexx-check rexx-lock rexx-status; do cp "$R/tests/v1/$x.script" "$P/$x"; done
 [ -f "$B/rexxsend" ] && cp "$B/rexxsend" "$P/"
 [ -f "$B/clipput" ] && cp "$B/clipput" "$P/"
+[ -f "$B/pastefail" ] && cp "$B/pastefail" "$P/"
+[ -f "$B/clipfile" ] && cp "$B/clipfile" "$P/"
 echo "$P"

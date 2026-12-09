@@ -26,7 +26,9 @@ int clip_put_text(const char *text, long len);
  * 24-bit ILBM; transparent parts are put on white. */
 int clip_put_picture_file(const char *path);
 /* The picture on the clipboard written to dest as a PNG file (RGB, or RGBA
- * when the picture has an alpha channel). */
+ * when the picture has an alpha channel). An existing dest is replaced only
+ * after the new file is written in full (dest.iopaste, then renamed); on an
+ * error it stays as it was. */
 int clip_get_picture_png(const char *dest);
 
 #endif

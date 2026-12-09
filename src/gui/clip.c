@@ -4,6 +4,7 @@
  * a pasted picture is written as a plain PNG with zlib, which the compressors
  * then make small. The ILBM writer follows AROS Capture's (src/clip.c): deep
  * ILBM, planes 0-7 red, 8-15 green, 16-23 blue, uncompressed. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <exec/memory.h>
@@ -27,6 +28,13 @@
 
 struct Library *IFFParseBase;
 struct Library *DataTypesBase;
+
+#ifdef CLIP_TEST
+int clip_test_fail;        /* tests: 1 the PNG write fails, 2 moving it in place fails */
+#define TEST_FAIL(n) (clip_test_fail == (n))
+#else
+#define TEST_FAIL(n) 0
+#endif
 
 static struct IFFHandle *open_clip(LONG mode)
 {
@@ -244,6 +252,8 @@ int clip_get_picture_png(const char *dest)
     size_t rawlen;
     uLongf zlen;
     BPTR fh;
+    char *tmp, *old;
+    LONG e;
 
     if (!(px = read_rgba(NULL, &w, &h, &err)))
         return err == CLIP_E_NODT ? CLIP_E_EMPTY : err;
@@ -281,18 +291,58 @@ int clip_get_picture_png(const char *dest)
     ihdr[8] = 8;                                    /* bit depth */
     ihdr[9] = alpha ? 6 : 2;                        /* RGBA or RGB */
     ihdr[10] = ihdr[11] = ihdr[12] = 0;
-    if (!(fh = Open((STRPTR)dest, MODE_NEWFILE))) {
+    /* The PNG goes to a file beside dest first; an existing dest is
+     * replaced only once that file is written and closed, so a full disk or
+     * a write error leaves it as it was. */
+    tmp = malloc(strlen(dest) + 16);
+    old = malloc(strlen(dest) + 16);
+    if (!tmp || !old) {
+        free(tmp);
+        free(old);
         free(z);
+        return CLIP_E_MEM;
+    }
+    sprintf(tmp, "%s.iopaste", dest);
+    sprintf(old, "%s.ioold", dest);
+    if (!(fh = Open((STRPTR)tmp, MODE_NEWFILE))) {
+        e = IoErr();
+        free(tmp);
+        free(old);
+        free(z);
+        SetIoErr(e);
         return CLIP_E_WRITE;
     }
     ok = Write(fh, (APTR)sig, 8) == 8 && chunk(fh, "IHDR", ihdr, 13) && chunk(fh, "IDAT", z, zlen) &&
-         chunk(fh, "IEND", NULL, 0);
+         chunk(fh, "IEND", NULL, 0) && !TEST_FAIL(1);
+    if (!ok && TEST_FAIL(1))
+        SetIoErr(ERROR_DISK_FULL);
+    e = IoErr();
     free(z);
-    if (!Close(fh))
+    if (!Close(fh) && ok) {
         ok = 0;
+        e = IoErr();
+    }
+    if (ok) {
+        BPTR l = Lock((STRPTR)dest, SHARED_LOCK);
+        int had = l != 0;
+        if (l)
+            UnLock(l);
+        if (had && !Rename((STRPTR)dest, (STRPTR)old)) {
+            ok = 0;
+            e = IoErr();
+        } else if (TEST_FAIL(2) || !Rename((STRPTR)tmp, (STRPTR)dest)) {
+            ok = 0;
+            e = TEST_FAIL(2) ? ERROR_OBJECT_IN_USE : IoErr();
+            if (had)
+                Rename((STRPTR)old, (STRPTR)dest);
+        } else if (had)
+            DeleteFile((STRPTR)old);
+    }
+    if (!ok)
+        DeleteFile((STRPTR)tmp);
+    free(tmp);
+    free(old);
     if (!ok) {
-        LONG e = IoErr();
-        DeleteFile((STRPTR)dest);
         SetIoErr(e);
         return CLIP_E_WRITE;
     }

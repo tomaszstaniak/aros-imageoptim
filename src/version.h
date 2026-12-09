@@ -7,6 +7,6 @@
 #define IO_VERSION "1.9.3"
 #endif
 #ifndef IO_DATE
-#define IO_DATE "08.12.2026"
+#define IO_DATE "09.12.2026"
 #endif
 #endif
