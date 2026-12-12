@@ -26,6 +26,8 @@
 #include <workbench/workbench.h>
 #include <workbench/startup.h>
 #include <rexx/storage.h>
+#include <rexx/errors.h>
+#include <proto/rexxsyslib.h>
 #include <devices/timer.h>
 #include <aros/asmcall.h>
 #include <aros/macros.h>
@@ -48,10 +50,11 @@ enum {
     ID_DROP = 1, ID_ADD, ID_AGAIN, ID_STOP, ID_DELETE, ID_DELETE_DONE, ID_ABOUT, ID_LOSSY,
     ID_ACTIVE, ID_SHOW, ID_REVERT, ID_PREFS, ID_PSAVE, ID_PUSE, ID_PCANCEL,
     ID_COPY, ID_DATAURL, ID_PASTE, ID_SELECTALL, ID_QUICKLOOK,
-    ID_COL_ORIGINAL, ID_COL_SIZE, ID_COL_SAVINGS, ID_COL_TOOL
+    ID_COL_ORIGINAL, ID_COL_SIZE, ID_COL_SAVINGS, ID_COL_TOOL, ID_PGUETZLI, ID_PJSTRIP
 };
 
 struct Library *WorkbenchBase;
+struct RxsLib *RexxSysBase;
 struct LocaleBase *LocaleBase;
 
 /* --- texts (locale.library catalog ImageOptim.catalog, src/gui/strings.h) */
@@ -646,6 +649,10 @@ static void clip_message(int e)
         Fault(IoErr(), NULL, (STRPTR)why, sizeof(why));
         MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_WRITE), (IPTR)why);
         break;
+    case CLIP_E_KEPT:
+        Fault(IoErr(), NULL, (STRPTR)why, sizeof(why));
+        MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), tr(MSG_REQ_KEPT), (IPTR)why, (IPTR)clip_kept_name());
+        break;
     default: MUI_Request(app, win, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_CLIP)); break;
     }
 }
@@ -1088,6 +1095,10 @@ static void prefs_notify(void)
     DoMethod(p_save, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)app, 2, MUIM_Application_ReturnID, ID_PSAVE);
     DoMethod(p_use, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)app, 2, MUIM_Application_ReturnID, ID_PUSE);
     DoMethod(p_cancel, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)app, 2, MUIM_Application_ReturnID, ID_PCANCEL);
+    /* PrefsController.m: Guetzli and the JPEG metadata switch depend on each other. */
+    DoMethod(p_guetzli, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)app, 2, MUIM_Application_ReturnID,
+             ID_PGUETZLI);
+    DoMethod(p_jstrip, MUIM_Notify, MUIA_Selected, FALSE, (IPTR)app, 2, MUIM_Application_ReturnID, ID_PJSTRIP);
     /* The qualities apply to lossy minification only (as in the original). */
     DoMethod(p_lossy, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)p_jq, 3, MUIM_Set, MUIA_Disabled,
              MUIV_NotTriggerValue);
@@ -1097,8 +1108,52 @@ static void prefs_notify(void)
              MUIV_NotTriggerValue);
 }
 
+static int getv(Object *o, ULONG attr)
+{
+    IPTR v = 0;
+    get(o, attr, &v);
+    return (int)v;
+}
+
+/* JpegTranStripAllSetByGuetzli of the settings window: kept beside the
+ * checkboxes because no gadget shows it. */
+static int pw_strip_by_guetzli;
+
+/* PrefsController.m observeValueForKeyPath: Guetzli on raises the JPEG
+ * quality to 85 and switches metadata stripping on (remembering that it did,
+ * so that Guetzli off undoes it); stripping off switches Guetzli off. The
+ * slowness warning comes once per start, as on the Mac. */
+static void prefs_guetzli_changed(void)
+{
+    static int warned;
+    if (getv(p_guetzli, MUIA_Selected)) {
+        if (!warned) {
+            warned = 1;
+            MUI_Request(app, pwin, 0, "ImageOptim", tr(MSG_OK), "%s", (IPTR)tr(MSG_REQ_GUETZLI_SLOW));
+        }
+        if (getv(p_jq, MUIA_Numeric_Value) < 85)
+            set(p_jq, MUIA_Numeric_Value, 85);
+        if (!getv(p_jstrip, MUIA_Selected)) {
+            pw_strip_by_guetzli = 1;
+            nnset(p_jstrip, MUIA_Selected, TRUE);
+        }
+    } else if (getv(p_jstrip, MUIA_Selected) && pw_strip_by_guetzli) {
+        pw_strip_by_guetzli = 0;
+        nnset(p_jstrip, MUIA_Selected, FALSE);
+    }
+}
+
+static void prefs_jstrip_off(void)
+{
+    if (getv(p_guetzli, MUIA_Selected)) {
+        pw_strip_by_guetzli = 0;
+        nnset(p_guetzli, MUIA_Selected, FALSE);
+    }
+}
+
 static void prefs_show(const io_settings *s)
 {
+    pw_strip_by_guetzli = s->strip_by_guetzli;
     set(p_lossy, MUIA_Selected, s->lossy);
     set(p_jq, MUIA_Disabled, !s->lossy);
     set(p_pq, MUIA_Disabled, !s->lossy);
@@ -1124,13 +1179,6 @@ static void prefs_show(const io_settings *s)
     set(p_svg, MUIA_Selected, s->svgcleaner);
 }
 
-static int getv(Object *o, ULONG attr)
-{
-    IPTR v = 0;
-    get(o, attr, &v);
-    return (int)v;
-}
-
 static void prefs_read(io_settings *s)
 {
     s->lossy = getv(p_lossy, MUIA_Selected) != 0;
@@ -1144,6 +1192,7 @@ static void prefs_read(io_settings *s)
     s->jpegoptim = getv(p_jopt, MUIA_Selected) != 0;
     s->jpegtran = getv(p_jtran, MUIA_Selected) != 0;
     s->guetzli = getv(p_guetzli, MUIA_Selected) != 0;
+    s->strip_by_guetzli = pw_strip_by_guetzli;
     s->png_min_quality = getv(p_pq, MUIA_Numeric_Value);
     s->strip_png = getv(p_pstrip, MUIA_Selected) != 0;
     s->zopfli = getv(p_zopfli, MUIA_Selected) != 0;
@@ -1328,7 +1377,21 @@ AROS_UFH3S(IPTR, rx_quit,
     AROS_USERFUNC_EXIT
 }
 
-static struct Hook h_add, h_status, h_again, h_count, h_revert, h_quit;
+AROS_UFH3S(IPTR, rx_show,
+    AROS_UFHA(struct Hook *, h, A0), AROS_UFHA(Object *, o, A2), AROS_UFHA(IPTR *, args, A1))
+{
+    AROS_USERFUNC_INIT
+    (void)h; (void)args;
+    set(o, MUIA_Application_Iconified, FALSE);
+    set(win, MUIA_Window_Open, TRUE);
+    DoMethod(win, MUIM_Window_ToFront);
+    set(win, MUIA_Window_Activate, TRUE);
+    rexx_set("");
+    return 0;
+    AROS_USERFUNC_EXIT
+}
+
+static struct Hook h_add, h_status, h_again, h_count, h_revert, h_quit, h_show;
 static struct MUI_Command commands[] = {
     { "ADD", "FILES/M/A", 1, &h_add, {0} },
     { "STATUS", "FILE/A", 1, &h_status, {0} },
@@ -1336,6 +1399,7 @@ static struct MUI_Command commands[] = {
     { "QUEUECOUNT", NULL, 0, &h_count, {0} },
     { "REVERT", "FILE/A", 1, &h_revert, {0} },
     { "QUIT", NULL, 0, &h_quit, {0} },
+    { "SHOW", NULL, 0, &h_show, {0} },
     { NULL, NULL, 0, NULL, {0} }
 };
 
@@ -1381,6 +1445,189 @@ static void add_wbargs(struct WBStartup *wb)
         if (lockpath(wb->sm_ArgList[i].wa_Lock, (char *)wb->sm_ArgList[i].wa_Name, p, sizeof(p)) &&
             (pending[npending] = strdup(p)))
             npending++;
+}
+
+/* --- one window ---------------------------------------------------------
+ * When ImageOptim already has its window open, a second start (files dropped
+ * on its icon in a dock, a double-click, ImageOptim with names in a Shell)
+ * hands the files to that window over its ARexx port and ends, as the Mac
+ * version adds files dropped on its Dock icon to the open window. */
+
+#define IO_REXXPORT "IMAGEOPTIM.1"
+
+/* One command to the open window; 1 once it was answered without an error.
+ * *result (when given) gets the number the command returned. */
+static int rexx_send(struct MsgPort *reply, const char *cmd, long *result)
+{
+    struct RexxMsg *m;
+    struct MsgPort *port;
+    int sent = 0;
+    if (!(m = CreateRexxMsg(reply, NULL, NULL)))
+        return 0;
+    m->rm_Action = RXCOMM;
+    if (!(m->rm_Args[0] = (IPTR)CreateArgstring((STRPTR)cmd, strlen(cmd)))) {
+        DeleteRexxMsg(m);
+        return 0;
+    }
+    m->rm_Action |= RXFF_RESULT;
+    Forbid();
+    if ((port = FindPort((STRPTR)IO_REXXPORT))) {
+        PutMsg(port, &m->rm_Node);
+        sent = 1;
+    }
+    Permit();
+    if (sent) {
+        WaitPort(reply);
+        GetMsg(reply);
+        if (m->rm_Result1 != 0)
+            sent = 0;
+        else if (m->rm_Result2) {
+            if (result)
+                *result = atol((char *)m->rm_Result2);
+            DeleteArgstring((UBYTE *)m->rm_Result2);
+        }
+    }
+    DeleteArgstring((UBYTE *)m->rm_Args[0]);
+    DeleteRexxMsg(m);
+    return sent;
+}
+
+/* ADD "name", with the quote and star escaped for ReadArgs. 1 when the
+ * window answered; *added is how many files it queued. */
+static int rexx_add(struct MsgPort *reply, const char *name, long *added)
+{
+    size_t k = 0, len = strlen(name);
+    char *cmd = malloc(2 * len + 8);
+    int ok;
+    if (!cmd)
+        return 0;
+    memcpy(cmd, "ADD \"", 5);
+    k = 5;
+    for (; *name; name++) {
+        if (*name == '"' || *name == '*')
+            cmd[k++] = '*';
+        if (*name != '\n')
+            cmd[k++] = *name;
+    }
+    cmd[k++] = '"';
+    cmd[k] = 0;
+    ok = rexx_send(reply, cmd, added);
+    free(cmd);
+    return ok;
+}
+
+/* Two starts at the same moment must not both find no window and both open
+ * one: a start holds this semaphore from looking for the port until its own
+ * port exists (or it gave up). Made by the first start; it stays for the
+ * rest of the session, as other processes may hold a pointer to it. */
+#define IO_STARTSEM "ImageOptim start"
+static struct SignalSemaphore *start_sem;
+
+static void start_lock(void)
+{
+    struct SignalSemaphore *s;
+    Forbid();
+    s = FindSemaphore((STRPTR)IO_STARTSEM);
+    if (!s && (s = AllocMem(sizeof(*s) + sizeof(IO_STARTSEM), MEMF_PUBLIC | MEMF_CLEAR))) {
+        s->ss_Link.ln_Name = (char *)(s + 1);
+        strcpy(s->ss_Link.ln_Name, IO_STARTSEM);
+        AddSemaphore(s);
+    }
+    Permit();
+    if ((start_sem = s))
+        ObtainSemaphore(s);
+}
+
+static void start_unlock(void)
+{
+    if (start_sem)
+        ReleaseSemaphore(start_sem);
+    start_sem = NULL;
+}
+
+/* Names that did not reach the open window, for one requester. */
+static char unpassed_names[300];
+static int nunpassed;
+
+static void unpassed(const char *name)
+{
+    size_t k = strlen(unpassed_names);
+    nunpassed++;
+    if (k < sizeof(unpassed_names) - 8)
+        snprintf(unpassed_names + k, sizeof(unpassed_names) - k, "%s%s", k ? ", " : "",
+                 FilePart((STRPTR)name));
+}
+
+/* ADD one name; a name the window could not queue while no file of that
+ * name exists counts as not passed (a file that is there but is no picture,
+ * or is in the list already, is left out as in the window itself). */
+static int pass_one(struct MsgPort *reply, const char *name)
+{
+    long added = -1;
+    BPTR l;
+    if (!rexx_add(reply, name, &added))
+        return 0;
+    if (added == 0) {
+        if ((l = Lock((STRPTR)name, SHARED_LOCK)))
+            UnLock(l);
+        else
+            unpassed(name);
+    }
+    return 1;
+}
+
+static void tell_unpassed(struct WBStartup *wb)
+{
+    struct EasyStruct es = { sizeof(struct EasyStruct), 0, (STRPTR)"ImageOptim", NULL, NULL };
+    if (!nunpassed)
+        return;
+    if ((LocaleBase = (struct LocaleBase *)OpenLibrary((STRPTR)"locale.library", 38)))
+        catalog = OpenCatalog(NULL, (STRPTR)"ImageOptim.catalog", OC_BuiltInLanguage, (IPTR)"english", TAG_DONE);
+    es.es_TextFormat = (STRPTR)tr(MSG_REQ_NOTPASSED);
+    es.es_GadgetFormat = (STRPTR)tr(MSG_OK);
+    if (!wb)
+        printf("ImageOptim: %d file(s) did not reach the open window: %s\n", nunpassed, unpassed_names);
+    EasyRequest(NULL, &es, NULL, (IPTR)nunpassed, (IPTR)unpassed_names);
+    locale_close();
+}
+
+/* 1 when an open ImageOptim took the files (or, without files, came to the
+ * front); 0 to open a window here. Called with the start semaphore held. */
+static int pass_to_open_window(char **files, int n, struct WBStartup *wb)
+{
+    struct MsgPort *reply;
+    char p[1024], *a;
+    int i, ok = 1;
+    Forbid();
+    i = FindPort((STRPTR)IO_REXXPORT) != NULL;
+    Permit();
+    if (!i)
+        return 0;
+    if (!(RexxSysBase = (struct RxsLib *)OpenLibrary((STRPTR)"rexxsyslib.library", 36)))
+        return 0;
+    if (!(reply = CreateMsgPort())) {
+        CloseLibrary((struct Library *)RexxSysBase);
+        return 0;
+    }
+    nunpassed = 0;
+    unpassed_names[0] = 0;
+    for (i = 0; ok && i < n; i++)
+        if ((a = absolute(files[i]))) {
+            ok = pass_one(reply, a);
+            free(a);
+        } else
+            unpassed(files[i]);
+    for (i = 1; ok && wb && i < wb->sm_NumArgs; i++)
+        if (lockpath(wb->sm_ArgList[i].wa_Lock, (char *)wb->sm_ArgList[i].wa_Name, p, sizeof(p)))
+            ok = pass_one(reply, p);
+        else
+            unpassed(wb->sm_ArgList[i].wa_Name ? (char *)wb->sm_ArgList[i].wa_Name : "?");
+    if (ok)
+        rexx_send(reply, "SHOW", NULL);
+    DeleteMsgPort(reply);
+    CloseLibrary((struct Library *)RexxSysBase);
+    RexxSysBase = NULL;
+    return ok;
 }
 
 /* A short timer for jobs waiting on the save lock of another ImageOptim:
@@ -1444,10 +1691,22 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
     ULONG sigs = 0;
     int i, running = 1, rc = RETURN_OK;
 
-    if (!(pending = calloc(MAXPENDING, sizeof(char *))))
+    /* Not with DEBUG: its log belongs to this start. */
+    if (!log) {
+        start_lock();
+        if (pass_to_open_window(files, n, wb)) {
+            start_unlock();
+            tell_unpassed(wb);
+            return nunpassed ? RETURN_WARN : RETURN_OK;
+        }
+    }
+    if (!(pending = calloc(MAXPENDING, sizeof(char *)))) {
+        start_unlock();
         return RETURN_FAIL;
+    }
     if (io_queue_init(&q, s) < 0) {
         free(pending);
+        start_unlock();
         return RETURN_FAIL;
     }
     q.changed = changed;
@@ -1457,6 +1716,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         printf("ImageOptim: timer.device cannot be opened\n");
         io_queue_free(&q);
         free(pending);
+        start_unlock();
         return RETURN_FAIL;
     }
     WorkbenchBase = OpenLibrary((STRPTR)"workbench.library", 44);
@@ -1464,6 +1724,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         printf("ImageOptim: NList.mcc or Zune classes are missing\n");
         io_queue_free(&q);
         free(pending);
+        start_unlock();
         return RETURN_FAIL;
     }
     /* The user's language (Locale preferences), from PROGDIR:Catalogs or
@@ -1479,6 +1740,7 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
     h_count.h_Entry = (HOOKFUNC)rx_count;
     h_revert.h_Entry = (HOOKFUNC)rx_revert;
     h_quit.h_Entry = (HOOKFUNC)rx_quit;
+    h_show.h_Entry = (HOOKFUNC)rx_show;
 
     make_layout(&q.set);
     tcfg.format = column_format;
@@ -1526,8 +1788,11 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         zk_drop_exit();
         locale_close();
         free(pending);
+        start_unlock();
         return RETURN_FAIL;
     }
+    /* The port IMAGEOPTIM.1 exists now: a later start hands its files here. */
+    start_unlock();
     /* From the menustrip itself: Zune's Application MUIM_FindUData searches
      * the windows only, not the menustrip. */
     lossy_item = menustrip ? (Object *)DoMethod(menustrip, MUIM_FindUData, ID_LOSSY) : NULL;
@@ -1575,8 +1840,8 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         case ID_STOP:
             io_queue_cancel(&q);
             update_buttons();
-            /* A tool that is computing does not see Ctrl-C: the job ends when
-             * the tool does, with the original untouched. */
+            /* The tools stop at their next check of Ctrl-C (src/aros/tool.c);
+             * the originals stay untouched. */
             if (io_queue_busy(&q))
                 set(summary, MUIA_Text_Contents,
                     (IPTR)tr(MSG_STOPPING));
@@ -1596,15 +1861,22 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         case ID_COL_SAVINGS:
         case ID_COL_TOOL: show_columns(); break;
         case ID_LOSSY: {
-            /* For the next run, in this window only (Settings saves it); the
-             * settings checkbox follows. Jobs already running keep theirs. */
+            /* As on the Mac, the menu item is the saved setting
+             * (values.LossyEnabled): the next run uses it, the settings
+             * checkbox follows and ENV:/ENVARC: keep it. Jobs already
+             * running keep theirs. */
             IPTR v = 0;
             if (lossy_item && get(lossy_item, MUIA_Menuitem_Checked, &v)) {
+                io_settings saved;
                 q.set.lossy = v != 0;
                 nnset(p_lossy, MUIA_Selected, q.set.lossy);
                 set(p_jq, MUIA_Disabled, !q.set.lossy);
                 set(p_pq, MUIA_Disabled, !q.set.lossy);
                 set(p_gq, MUIA_Disabled, !q.set.lossy);
+                io_settings_default(&saved);
+                io_prefs_load(&saved);
+                saved.lossy = q.set.lossy;
+                io_prefs_save(&saved, 1);
             }
             break;
         }
@@ -1616,6 +1888,8 @@ int io_gui_run(const io_settings *s, char **files, int n, struct WBStartup *wb,
         case ID_PSAVE: prefs_apply(1); break;
         case ID_PUSE: prefs_apply(0); break;
         case ID_PCANCEL: set(pwin, MUIA_Window_Open, FALSE); break;
+        case ID_PGUETZLI: prefs_guetzli_changed(); break;
+        case ID_PJSTRIP: prefs_jstrip_off(); break;
         case ID_ABOUT:
             MUI_Request(app, win, 0, tr(MSG_ABOUT_TITLE), tr(MSG_OK),
                         "ImageOptim " IO_VERSION " for AROS\n\n%s\n\n"

@@ -1,0 +1,63 @@
+Title: libdeflate: end a compression early when Ctrl-C came (AROS)
+Repository: libdeflate-sys 1.19.0 (crates.io, libdeflate 1.19), used by oxipng
+Base: libdeflate-sys-1.19.0.crate, sha256 67921a7f85100c1559efc3d1c7c472091b7da05f304b4bbd5356f075e97f1cc2
+Requires: src/aros/tool.c linked into the program (aros_break_pending)
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor with Ctrl-C. oxipng looks at it only before a
+  trial, and one trial is one libdeflate call, which at oxipng -o6 on a large
+  picture runs for tens of seconds in an emulated machine.
+Solution:
+  The greedy/lazy and near-optimal compressors check aros_break_pending()
+  before each DEFLATE block and end as if the output buffer were full, so
+  libdeflate_deflate_compress() returns 0 and oxipng drops the trial.
+Removal:
+  Permanent for the AROS build.
+---
+diff --color -ruN a/libdeflate/lib/deflate_compress.c b/libdeflate/lib/deflate_compress.c
+--- a/libdeflate/lib/deflate_compress.c	2026-12-10 19:37:41
++++ b/libdeflate/lib/deflate_compress.c	2026-12-10 19:37:58
+@@ -28,6 +28,23 @@
+ #include "deflate_compress.h"
+ #include "deflate_constants.h"
+ 
++#ifdef __AROS__
++/*
++ * ImageOptim for AROS: Stop sends Ctrl-C to oxipng, which links
++ * aros_break_pending() (src/aros/tool.c). A block that starts after it came
++ * ends the compression as if the output buffer were full, so the call returns
++ * 0 and oxipng drops the trial.
++ */
++extern int aros_break_pending(void);
++#define AROS_BREAK_CHECK(os)				\
++	if (aros_break_pending()) {			\
++		(os)->overflow = true;			\
++		break;					\
++	}
++#else
++#define AROS_BREAK_CHECK(os)
++#endif
++
+ /******************************************************************************/
+ 
+ /*
+@@ -2616,6 +2633,7 @@
+ 
+ 	do {
+ 		/* Starting a new DEFLATE block */
++		AROS_BREAK_CHECK(os)
+ 
+ 		const u8 * const in_block_begin = in_next;
+ 		const u8 * const in_max_block_end = choose_max_block_end(
+@@ -3610,6 +3628,7 @@
+ 
+ 	do {
+ 		/* Starting a new DEFLATE block */
++		AROS_BREAK_CHECK(os)
+ 		const u8 * const in_max_block_end = choose_max_block_end(
+ 				in_block_begin, in_end, SOFT_MAX_BLOCK_LENGTH);
+ 		const u8 *prev_end_block_check = NULL;

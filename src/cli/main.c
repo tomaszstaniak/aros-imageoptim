@@ -9,7 +9,9 @@
  * written by the window's Settings), then the arguments, for this call only.
  * LOSSY and LOSSLESS, KEEPMETADATA and STRIPMETADATA, KEEPORIGINALS and
  * REPLACEORIGINALS override the saved choice either way; naming both of a pair
- * is an error. KEEPORIGINALS keeps each original as name.bak.ext.
+ * is an error. LOSSLESS also leaves Guetzli out, which otherwise runs when
+ * it is switched on (as in ImageOptim). KEEPORIGINALS keeps each original as
+ * name.bak.ext.
  *
  * Without FILES, with GUI or from Workbench the window opens (src/gui), and
  * the files given are queued there.
@@ -159,7 +161,7 @@ int main(int argc, char **argv)
     io_settings_default(&s);
     io_prefs_load(&s);
     if (a[A_LOSSY]) s.lossy = 1;
-    if (a[A_LOSSLESS]) s.lossy = 0;
+    if (a[A_LOSSLESS]) s.lossy = s.guetzli = 0;   /* Guetzli re-encodes the picture */
     if (a[A_QUALITY]) {
         int v = (int)*(LONG *)a[A_QUALITY];
         s.jpeg_max_quality = s.png_min_quality = s.gif_quality = v;

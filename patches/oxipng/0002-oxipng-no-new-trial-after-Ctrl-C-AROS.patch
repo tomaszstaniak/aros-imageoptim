@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 19:48:52 +0100
+Subject: [PATCH] oxipng: no new trial after Ctrl-C (AROS)
+
+Title: oxipng: no new trial after Ctrl-C (AROS)
+Repository: oxipng
+Base-Commit: e1db84fd9745f3320c08b883e4942cd5b30b98a6
+Requires: src/aros/tool.c of aros-imageoptim linked into the program
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor by sending Ctrl-C to its process. oxipng did not look at it, so Stop waited for every trial.
+Solution:
+  Deadline::passed() also returns true once aros_break_pending() reports Ctrl-C; the libdeflate patch in patches/crates ends a running trial.
+Validation:
+  Builds for mainline x86_64 ABIv1 and the Raspberry Pi. On pool v1-2
+  (nightly 20261208) oxipng still does not stop on Ctrl-C: Rust main runs on
+  another task than the C constructor of tool.c, which did not keep its
+  exception handler (evidence 20261210-201637-cd25874f). The checks stay in
+  place; the task model of rust-aros programs is to be looked at.
+Removal:
+  Permanent for the AROS build.
+---
+ src/lib.rs  | 11 +++++++++++
+ src/main.rs |  9 +++++++++
+ 2 files changed, 20 insertions(+)
+
+diff --git a/src/lib.rs b/src/lib.rs
+index 2530c31..7b41a37 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -852,6 +852,17 @@ impl Deadline {
+     ///
+     /// If the verbose option is on, it also prints a timeout message once.
+     pub fn passed(&self) -> bool {
++        // ImageOptim for AROS: Stop sends Ctrl-C to the program; no new
++        // trials start once it came (src/aros/tool.c, linked into the tool).
++        #[cfg(target_os = "aros")]
++        {
++            extern "C" {
++                fn aros_break_pending() -> core::ffi::c_int;
++            }
++            if unsafe { aros_break_pending() } != 0 {
++                return true;
++            }
++        }
+         if let Some(imp) = &self.imp {
+             let elapsed = imp.start.elapsed();
+             if elapsed > imp.timeout {
+diff --git a/src/main.rs b/src/main.rs
+index 94e2f9b..d9d4aae 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -35,6 +35,15 @@ use std::process::exit;
+ use std::time::Duration;
+ 
+ fn main() {
++    // ImageOptim for AROS: catch Ctrl-C on the main task (src/aros/tool.c);
++    // rust-aros does not run the constructors of linked C objects.
++    #[cfg(target_os = "aros")]
++    {
++        extern "C" {
++            fn aros_break_init();
++        }
++        unsafe { aros_break_init() };
++    }
+     // Note: clap 'wrap_help' is enabled to automatically wrap lines according to terminal width.
+     // To keep things tidy though, short help descriptions should be no more than 54 characters,
+     // so that they can fit on a single line in an 80 character terminal.

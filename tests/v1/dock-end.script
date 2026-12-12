@@ -1,0 +1,23 @@
+; One window and Dockbar drops, part 2, after the drops by hand: what the
+; window got, no second port, then ImageOptim closed and its files removed.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== after the drops" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.png >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.jpg >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.gif >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.svg >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+List RAM:D LFORMAT "%n %l" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+If EXISTS ENVARC:ImageOptim.results
+  Delete ENVARC:ImageOptim.results QUIET
+EndIf
+List T: PAT=ImageOptim#? LFORMAT "left in T: %n" >>{OUT}/log.txt
+List ENVARC: PAT=ImageOptim#? LFORMAT "left in ENVARC: %n" >>{OUT}/log.txt
+List ENV: PAT=ImageOptim#? LFORMAT "left in ENV: %n" >>{OUT}/log.txt
+Echo "== done" >>{OUT}/log.txt

@@ -1,0 +1,31 @@
+; r6 checks, part 2 (after the requester of part 1 was answered): what the
+; start printed, the window's list (a.png added, no second window), the
+; Paste checks, then Jumpstart with RAM:PT as a programs folder (settings in
+; RAM:JS). The panel is driven from the host; part 3 cleans up.
+.key OUT/A,JS/A
+.bra {
+.ket }
+Failat 30
+Echo "== what the start with none.png printed" >>{OUT}/log.txt
+Type RAM:np.txt >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.png >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+Echo "== paste" >>{OUT}/log.txt
+MakeDir RAM:P
+RAM:io/pastefail RAM:io/img/a.png RAM:P >>{OUT}/log.txt
+Echo "pastefail rc $RC" >>{OUT}/log.txt
+List RAM:P LFORMAT "%n %l" >>{OUT}/log.txt
+Echo "== Jumpstart" >>{OUT}/log.txt
+MakeDir RAM:JS RAM:JSI
+Echo "folder=RAM:PT" >RAM:JS/config
+If "{JS}" EQ "-"
+  Copy RAM:io/JSI RAM:JSI ALL QUIET
+Else
+  UnZip -q {JS} -d RAM:JSI
+EndIf
+Version RAM:JSI/Jumpstart/Jumpstart >>{OUT}/log.txt
+Run >NIL: RAM:JSI/Jumpstart/Jumpstart SETTINGS=RAM:JS
+Echo "== part 2 done" >>{OUT}/log.txt

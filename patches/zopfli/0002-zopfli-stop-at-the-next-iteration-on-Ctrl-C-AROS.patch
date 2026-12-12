@@ -1,0 +1,55 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 19:48:51 +0100
+Subject: [PATCH] zopfli: stop at the next iteration on Ctrl-C (AROS)
+
+Title: zopfli: stop at the next iteration on Ctrl-C (AROS)
+Repository: zopfli
+Base-Commit: ba79a6547d7c82b8ec43911b19168afaf2767100
+Requires: src/aros/tool.c of aros-imageoptim linked into the program
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor by sending Ctrl-C to its process. zopflipng did not look at it, so Stop waited for all iterations of a big picture.
+Solution:
+  ZopfliLZ77Optimal calls aros_exit_on_break() before each iteration.
+Validation:
+  Built for mainline x86_64 ABIv1 (GCC 10.5, SDK nightly 20261124) and the
+  Raspberry Pi (clang 20.1, SDK nightly 20261124). On pool v1-2 (nightly
+  20261208) the tool ended about 0.1 s after Ctrl-C, with the original
+  unchanged and nothing left in T: (evidence 20261210-193936-e6f73e16).
+Removal:
+  Permanent for the AROS build.
+---
+ src/zopfli/squeeze.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/src/zopfli/squeeze.c b/src/zopfli/squeeze.c
+index 055a4c6..b630a87 100644
+--- a/src/zopfli/squeeze.c
++++ b/src/zopfli/squeeze.c
+@@ -19,6 +19,11 @@ Author: jyrki.alakuijala@gmail.com (Jyrki Alakuijala)
+ 
+ #include "squeeze.h"
+ 
++#ifdef __AROS__
++/* ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c). */
++extern void aros_exit_on_break(void);
++#endif
++
+ #include <assert.h>
+ #include <math.h>
+ #include <stdio.h>
+@@ -496,6 +501,9 @@ void ZopfliLZ77Optimal(ZopfliBlockState *s,
+ 
+   /* Repeat statistics with each time the cost model from the previous stat run. */
+   for (i = 0; i < numiterations; i+=2) {
++#ifdef __AROS__
++    aros_exit_on_break();
++#endif
+     ZopfliCleanLZ77Store(&currentstore);
+     ZopfliInitLZ77Store(in, &currentstore);
+     LZ77OptimalRun(s, in, instart, inend, &path, &pathsize,

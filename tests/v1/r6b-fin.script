@@ -1,0 +1,19 @@
+; r6 checks, part 3: one window after the Jumpstart starts, then everything
+; this run made is removed (ENV:/ENVARC: had no ImageOptim files before).
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Echo "== after Jumpstart" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+RAM:io/rexxsend JUMPSTART QUIT >>{OUT}/log.txt
+Wait 5
+RAM:io/apkg/apkg --root RAM:PT remove imageoptim >>{OUT}/log.txt
+Echo "remove rc $RC" >>{OUT}/log.txt
+Delete ENV:ImageOptim.prefs ENVARC:ImageOptim.prefs ENV:ImageOptim.results ENVARC:ImageOptim.results QUIET
+List ENV: ENVARC: PAT ImageOptim#? >>{OUT}/log.txt
+List SYS:WBStartup PAT Jump#? >>{OUT}/log.txt
+List T: >{OUT}/t-left.txt
+Echo "== part 3 done" >>{OUT}/log.txt

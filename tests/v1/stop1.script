@@ -1,0 +1,17 @@
+; One compressor alone on one picture, stopped with Ctrl-C after SECS seconds.
+.key T/A,F/A,SECS/A,OUT/A
+.bra {
+.ket }
+Failat 30
+Copy RAM:io/p-{T}.prefs ENV:ImageOptim.prefs
+Copy RAM:io/img/{F} RAM:S/{T}-{F}
+Echo "== {T} on {F}, Break after {SECS} s" >>{OUT}/log.txt
+List RAM:S/{T}-{F} LFORMAT "before %l" >>{OUT}/log.txt
+Run >RAM:S/{T}.out ImageOptim/ImageOptim RAM:S/{T}-{F} DEBUG
+Wait {SECS}
+Echo "Ctrl-C to ImageOptim:" >>{OUT}/log.txt
+RAM:io/breakcmd ImageOptim >>{OUT}/log.txt
+Type RAM:S/{T}.out >>{OUT}/log.txt
+List RAM:S/{T}-{F} LFORMAT "after %l" >>{OUT}/log.txt
+List T: PAT=ImageOptim#? LFORMAT "left in T: %n" >>{OUT}/log.txt
+Delete RAM:S/{T}-{F} RAM:S/{T}.out QUIET

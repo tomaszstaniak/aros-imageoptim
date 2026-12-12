@@ -353,6 +353,24 @@ int io_recover(const char *path, int wait, char *note, int len)
     return r;
 }
 
+
+/* DeleteFile that waits up to about 2 s while the object is in use. Another
+ * program can hold the old copy for a moment just after the rename, for
+ * example while it looks at the new name in an open drawer (seen once after
+ * a Dockbar drop); giving up at once left name.io-old beside a saved result. */
+static int delete_soon(const char *name)
+{
+    int i;
+    for (i = 0; i < 40; i++) {
+        if (DeleteFile((STRPTR)name))
+            return 1;
+        if (IoErr() != ERROR_OBJECT_IN_USE)
+            return 0;
+        Delay(3);
+    }
+    return 0;
+}
+
 static int save_locked(const char *path, const char *result, ULONG in_crc, LONG in_size, int keep_date,
                        const char *backup, char *warn, int warnlen, char *err, int errlen)
 {
@@ -450,10 +468,10 @@ static int save_locked(const char *path, const char *result, ULONG in_crc, LONG 
     if (backup && !Rename((STRPTR)n.old, (STRPTR)backup))
         snprintf(warn + wl, warnlen > wl ? warnlen - wl : 0, "%sthe original could not be renamed to %s; it is in %s",
                  wl ? ", " : "", FilePart((STRPTR)backup), FilePart((STRPTR)n.old));
-    else if (!backup && !DeleteFile((STRPTR)n.old))
+    else if (!backup && !delete_soon(n.old))
         snprintf(warn + wl, warnlen > wl ? warnlen - wl : 0, "%sthe original is still in %s", wl ? ", " : "",
                  FilePart((STRPTR)n.old));
-    else if (!DeleteFile((STRPTR)n.jr))
+    else if (!delete_soon(n.jr))
         snprintf(warn + wl, warnlen > wl ? warnlen - wl : 0, "%s%s is left", wl ? ", " : "",
                  FilePart((STRPTR)n.jr));
     return warn[0] ? 1 : 0;

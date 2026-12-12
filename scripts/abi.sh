@@ -45,9 +45,9 @@ if [ "$IO_ABI" = raspi ]; then
 fi
 mkdir -p "$B/obj" "$B/bin"
 
-# Linked into every tool: the minimum stack (src/aros/stack.c).
+# Linked into every tool: the minimum stack and the Stop check (src/aros/tool.c).
 STACK_O=$B/obj/stack.o
-"$CC" "${CFLAGS[@]}" -c "$R/src/aros/stack.c" -o "$STACK_O"
+"$CC" "${CFLAGS[@]}" -c "$R/src/aros/tool.c" -o "$STACK_O"
 export IO_STACK_O=$STACK_O
 
 # collect-aros can exit 0 with unresolved symbols left; check ourselves.
@@ -74,6 +74,14 @@ if [ "$IO_ABI" = v1 ] && [ "$(basename "$0")" != build-unwind-fix-v1.sh ]; then
   if ! "$AR" p "$_lg" unwind-dw2.o 2>/dev/null >"$B/obj/libgcc-unwind-dw2.o" ||
      ! "$NM" "$B/obj/libgcc-unwind-dw2.o" | awk '$3 == "dwarf_reg_size_table" { f = 1 } END { exit !f }'; then
     [ -f "$B/unwind-fix/unwind-dw2.o" ] || "$R/scripts/build-unwind-fix-v1.sh" >/dev/null
-    CXX_RT=("$B/unwind-fix/unwind-dw2.o")
+    # The unwinder and libgcc's emulated TLS (emutls.o) call pthread_*. For an
+    # undefined pthread_* symbol collect-aros adds libpthread.a from the AROS
+    # build tree its toolchain was made in (a path built into it), which need
+    # not exist any more; so both are joined here with the members they need
+    # from the SDK's libpthread.a, in one relocatable object.
+    "$AR" p "$_lg" emutls.o > "$B/unwind-fix/emutls.o"
+    "$TC/$CROSS-ld" -r -o "$B/unwind-fix/unwind-dw2-pthread.o" "$B/unwind-fix/unwind-dw2.o" \
+      "$B/unwind-fix/emutls.o" "$SDK/lib/libpthread.a"
+    CXX_RT=("$B/unwind-fix/unwind-dw2-pthread.o")
   fi
 fi

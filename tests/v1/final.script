@@ -1,0 +1,51 @@
+; ImageOptim 1.9.3-r6 release archive: unpacked as a user gets it into
+; RAM:Inst (v1: UnZip; Pi: staged unpacked), apkg run --check, then the
+; packaged program and tools: Ctrl-C to the Shell command while each slow
+; compressor works alone (settings in ENV: for this boot only), and every
+; compressor to the end on PNG, JPEG, GIF and SVG with AGAIN.
+; Execute RAM:io/run-io <OUT> [ZIP]. Everything under RAM:; ENV:/ENVARC:
+; ImageOptim files checked absent at the start and deleted at the end.
+.key OUT/A,ZIP
+.bra {
+.ket }
+Failat 30
+If EXISTS ENVARC:ImageOptim.prefs
+  Echo "ENVARC:ImageOptim.prefs exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+If EXISTS ENVARC:ImageOptim.results
+  Echo "ENVARC:ImageOptim.results exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+Cd RAM:io
+MakeDir RAM:Inst RAM:S
+Echo "== start" >{OUT}/log.txt
+If "{ZIP}" EQ ""
+  Copy RAM:io/Inst RAM:Inst ALL QUIET
+Else
+  UnZip -q {ZIP} -d RAM:Inst
+  List {ZIP} LFORMAT "%n %l" >>{OUT}/log.txt
+EndIf
+Version RAM:Inst/ImageOptim/ImageOptim >>{OUT}/log.txt
+Echo "== apkg run --check" >>{OUT}/log.txt
+RAM:io/apkg/apkg run --check RAM:Inst/ImageOptim >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Cd RAM:Inst
+Execute RAM:io/stop1 oxipng big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 guetzli big.jpg 15 {OUT}
+Execute RAM:io/stop1 zopfli big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 pngcrush big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 advpng big-rgb.png 3 {OUT}
+Delete ENV:ImageOptim.prefs QUIET
+Echo "== every tool to the end: four types, default settings, AGAIN" >>{OUT}/log.txt
+Copy RAM:io/img/a.png RAM:io/img/a.jpg RAM:io/img/a.gif RAM:io/img/a.svg RAM:S QUIET
+ImageOptim/ImageOptim RAM:S/a.png RAM:S/a.jpg RAM:S/a.gif RAM:S/a.svg AGAIN DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:S LFORMAT "%n %l" >>{OUT}/log.txt
+If EXISTS ENVARC:ImageOptim.results
+  Delete ENVARC:ImageOptim.results QUIET
+EndIf
+List T: PAT=ImageOptim#? LFORMAT "left in T: %n" >>{OUT}/log.txt
+List ENVARC: PAT=ImageOptim#? LFORMAT "left in ENVARC: %n" >>{OUT}/log.txt
+List ENV: PAT=ImageOptim#? LFORMAT "left in ENV: %n" >>{OUT}/log.txt
+Echo "== done" >>{OUT}/log.txt

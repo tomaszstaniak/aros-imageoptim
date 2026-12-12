@@ -66,7 +66,7 @@
     S(MSG_P_STRIP_JPEG, "Strip JPEG metadata (EXIF, colour profiles, GPS, rotation)", \
       "Strip JPEG metadata (EXIF, color profiles, GPS, rotation, etc.)") \
     S(MSG_P_GUETZLI, "Guetzli (very slow)", "") \
-    S(MSG_P_GUETZLI_HINT, "Guetzli runs only with lossy minification and a quality of 80 or more.", "") \
+    S(MSG_P_GUETZLI_HINT, "Runs on a file's first optimization at a quality of 80 or more, also without\nlossy minification. Switching it on sets the quality to 85 and strips metadata.", "") \
     S(MSG_P_STRIP_PNG, "Strip PNG metadata (gamma, colour profiles, optional chunks)", \
       "Strip PNG metadata (gamma, color profiles, optional chunks)") \
     S(MSG_P_SAVE, "_Save", "") \
@@ -75,6 +75,7 @@
     S(MSG_OK, "_OK", "") \
     S(MSG_REQ_DROPLOST, "%ld dropped name(s) could not be read in full.", "") \
     S(MSG_REQ_LOST, "%ld file(s) were not added: their full path could not be found.\n%s", "") \
+    S(MSG_REQ_NOTPASSED, "%ld file(s) could not be handed to the open ImageOptim window.\n%s", "") \
     S(MSG_ASL_TITLE, "Add files to optimize", "") \
     S(MSG_REQ_NODRAWER, "The Workbench program did not open the drawer.", "") \
     S(MSG_REQ_NOWBLIB, "workbench.library could not be opened.", "") \
@@ -111,9 +112,11 @@
     S(MSG_REQ_NODT, "No datatype can read this picture.", "") \
     S(MSG_REQ_MEM, "There is not enough memory for this picture.", "") \
     S(MSG_REQ_WRITE, "The picture could not be saved.\n%s", "") \
+    S(MSG_REQ_KEPT, "The picture could not be saved (%s),\nand the original file could not be put back.\nIt is kept as %s", "") \
     S(MSG_REQ_PASTE_EMPTY, "The clipboard holds no picture and no file names.", "") \
     S(MSG_REQ_DATAURL, "Copy as Data URL takes finished files of up to 100 KB.", "") \
-    S(MSG_REQ_NOVIEWER, "MultiView could not be started.", "")
+    S(MSG_REQ_NOVIEWER, "MultiView could not be started.", "") \
+    S(MSG_REQ_GUETZLI_SLOW, "Guetzli is very slow.\nIt can take up to 30 minutes per image, and AROS may react slowly while Guetzli is running.", "")
 
 enum io_msg {
 #define S(id, en, up) id,

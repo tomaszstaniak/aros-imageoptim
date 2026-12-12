@@ -11,7 +11,9 @@ enum clip_error {
     CLIP_E_NODT,        /* no datatype reads the picture */
     CLIP_E_MEM,         /* not enough memory */
     CLIP_E_WRITE,       /* the PNG file could not be written (IoErr() says why) */
-    CLIP_E_EMPTY        /* the clipboard holds neither a picture nor text */
+    CLIP_E_EMPTY,       /* the clipboard holds neither a picture nor text */
+    CLIP_E_KEPT         /* not saved, and the original could not be put back:
+                           it is under clip_kept_name() (IoErr() says why) */
 };
 
 enum clip_kind { CLIP_NONE, CLIP_TEXT, CLIP_PICTURE };
@@ -28,7 +30,10 @@ int clip_put_picture_file(const char *path);
 /* The picture on the clipboard written to dest as a PNG file (RGB, or RGBA
  * when the picture has an alpha channel). An existing dest is replaced only
  * after the new file is written in full (dest.iopaste, then renamed); on an
- * error it stays as it was. */
+ * error it stays as it was. The helper names are always free ones (.iopaste1
+ * and so on when the plain name is taken). */
 int clip_get_picture_png(const char *dest);
+/* After CLIP_E_KEPT: the name the original is under. */
+const char *clip_kept_name(void);
 
 #endif

@@ -1,0 +1,60 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 19:48:51 +0100
+Subject: [PATCH] pngcrush: stop on Ctrl-C between trials and rows (AROS)
+
+Title: pngcrush: stop on Ctrl-C between trials and rows (AROS)
+Repository: pngcrush
+Base-Commit: 71de2491f18c6b5c2c1dfa9eaa5a43ef8de2014c
+Requires: src/aros/tool.c of aros-imageoptim linked into the program
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor by sending Ctrl-C to its process. pngcrush did not look at it, so Stop waited for every trial.
+Solution:
+  aros_exit_on_break() before each trial and before each block of rows written.
+Validation:
+  Built for mainline x86_64 ABIv1 (GCC 10.5, SDK nightly 20261124) and the
+  Raspberry Pi (clang 20.1, SDK nightly 20261124). On pool v1-2 (nightly
+  20261208) the tool ended about 0.1 s after Ctrl-C, with the original
+  unchanged and nothing left in T: (evidence 20261210-193936-e6f73e16).
+Removal:
+  Permanent for the AROS build.
+---
+ pngcrush.c | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/pngcrush.c b/pngcrush.c
+index 3708527..89e395d 100644
+--- a/pngcrush.c
++++ b/pngcrush.c
+@@ -5081,6 +5081,13 @@ int main(int argc, char *argv[])
+         P1("\n\nENTERING MAIN LOOP OVER %d METHODS\n", MAX_METHODS);
+         for (trial = 0; trial <= last_method; trial++)
+         {
++#ifdef __AROS__
++            /* ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c). */
++            {
++                extern void aros_exit_on_break(void);
++                aros_exit_on_break();
++            }
++#endif
+             if (nosave || trial == last_method)
+                last_trial = 1;
+ 
+@@ -7310,6 +7317,12 @@ defined(PNG_READ_STRIP_16_TO_8_SUPPORTED)
+                     for (y = 0; y < height; y++)
+ #endif
+                     {
++#ifdef __AROS__
++                        {
++                            extern void aros_exit_on_break(void);
++                            aros_exit_on_break();
++                        }
++#endif
+ #if PNGCRUSH_TIMERS > 0
+                         if (verbose >= 0)
+                         {

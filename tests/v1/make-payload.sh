@@ -42,9 +42,9 @@ if [ "$name" = long ]; then
   cp "$R/work/gifsicle/logo1.gif" "$L/"
   cp "$P/img/a.png" "$P/img/a.jpg" "$P/img/a.gif" "$P/img/a.svg" "$L/"
 fi
-if [ "$name" = release ]; then
+if [ "$name" = release ] || [ "$name" = final ]; then
   # RELEASE_ZIP: the archive under test; APKG_ZIP: arospkg's for the same target.
-  cp "$R/tests/v1/release-end.script" "$P/release-end"
+  [ "$name" = release ] && cp "$R/tests/v1/release-end.script" "$P/release-end"
   if [ "$abi" = raspi ]; then
     # the Pi has no UnZip: the archive's drawer and apkg are staged unpacked
     mkdir -p "$P/Inst" "$P/apkg-x"; ( cd "$P/Inst" && unzip -q "$RELEASE_ZIP" ); ( cd "$P/apkg-x" && unzip -q "$APKG_ZIP" )
@@ -52,6 +52,25 @@ if [ "$name" = release ]; then
     cp "$RELEASE_ZIP" "$P/"; mkdir -p "$P/apkg-x"; ( cd "$P/apkg-x" && unzip -q "$APKG_ZIP" )
   fi
   a=$(find "$P/apkg-x" -type f -name apkg | head -1); mkdir -p "$P/apkg"; cp "$a" "$P/apkg/apkg"; rm -rf "$P/apkg-x"
+fi
+if [ "$name" = stop ] || [ "$name" = stop2 ] || [ "$name" = final ]; then
+  cp "$R/tests/v1/stop1.script" "$P/stop1"
+  G=$(mktemp -d); python3 "$R/tests/v1/gen-images.py" "$G" >/dev/null
+  cp "$G/big-rgb.png" "$P/img/"
+  sips -s format jpeg -s formatOptions 95 "$G/big-rgb.png" --out "$P/img/big.jpg" >/dev/null
+  sips -z 3000 4000 -s format jpeg -s formatOptions 95 "$G/big-rgb.png" --out "$P/img/huge.jpg" >/dev/null
+  sips -z 2400 3200 -s format gif "$G/big-rgb.png" --out "$P/img/big.gif" >/dev/null
+  rm -rf "$G"
+  # the JPEG tools of the previous release (no SIMD), for the byte compare
+  case $abi in raspi) z=aarch64-abiv1-raspi ;; *) z=x86_64-abiv1-pc ;; esac
+  mkdir -p "$P/r5"; unzip -q -j "$R/dist/ImageOptim-1.9.3-r5-aros-$z.zip" ImageOptim/Tools/jpegoptim ImageOptim/Tools/jpegtran -d "$P/r5"
+  off='LossyEnabled=0\nAdvPngLevel=6\nZopfliEnabled=0\nOptiPngEnabled=0\nAdvPngEnabled=0\nPngCrush2Enabled=0\nJpegOptimEnabled=0\nJpegTranEnabled=0\nGuetzliEnabled=0\nGifsicleEnabled=0\nSvgcleanerEnabled=0\n'
+  printf "${off}ZopfliEnabled=1\n" > "$P/p-zopfli.prefs"
+  printf "${off}OptiPngEnabled=1\n" > "$P/p-oxipng.prefs"
+  printf "${off}AdvPngEnabled=1\n" > "$P/p-advpng.prefs"
+  printf "${off}PngCrush2Enabled=1\n" > "$P/p-pngcrush.prefs"
+  printf "${off}GuetzliEnabled=1\nJpegOptimMaxQuality=90\n" > "$P/p-guetzli.prefs"
+  printf "${off}GifsicleEnabled=1\nLossyEnabled=1\nGifQuality=60\n" > "$P/p-gifsicle.prefs"
 fi
 if [ "$name" = keep ]; then cp "$R/tests/v1/keep-end.script" "$P/keep-end"; fi
 if [ "$name" = r4 ]; then
@@ -79,6 +98,25 @@ if [ "$name" = gui3 ]; then
   sips -s format png "$P/img/a.jpg" --out "$P/img/b.png" >/dev/null
   cp "$R/tests/v1/gui3-end.script" "$P/gui3-end"
 fi
+if [ "$name" = dock ]; then
+  # RELEASE_ZIP: ImageOptim's archive; DOCKBAR_ZIP: Dockbar's for the same target
+  if [ "$abi" = raspi ]; then
+    mkdir -p "$P/Inst" "$P/DB"; ( cd "$P/Inst" && unzip -q "$RELEASE_ZIP" ); ( cd "$P/DB" && unzip -q "$DOCKBAR_ZIP" )
+  else
+    cp "$RELEASE_ZIP" "$P/"; cp "$DOCKBAR_ZIP" "$P/"
+  fi
+  cp "$R/tests/v1/dock-end.script" "$P/dock-end"
+fi
+if [ "$name" = r6b ]; then
+  # RELEASE_ZIP: the r6 archive; APKG_ZIP: arospkg's; INDEX: the local test
+  # catalogue; JS_ZIP: Jumpstart's archive for the same target
+  cp "$RELEASE_ZIP" "$P/ImageOptim-r6.zip"; cp "$INDEX" "$P/index-r6.json"
+  mkdir -p "$P/apkg-x" "$P/before"; ( cd "$P/apkg-x" && unzip -q "$APKG_ZIP" )
+  a=$(find "$P/apkg-x" -type f -name apkg | head -1); mkdir -p "$P/apkg"; cp "$a" "$P/apkg/apkg"; rm -rf "$P/apkg-x"
+  if [ "$abi" = raspi ]; then mkdir -p "$P/JSI"; ( cd "$P/JSI" && unzip -q "$JS_ZIP" ); else cp "$JS_ZIP" "$P/Jumpstart.zip"; fi
+  printf 'JpegOptimMaxQuality=77\nGuetzliEnabled=0\n' > "$P/user.prefs"
+  cp "$R/tests/v1/r6b-end.script" "$P/r6b-end"; cp "$R/tests/v1/r6b-fin.script" "$P/r6b-fin"
+fi
 [ "$name" = prefs ] && cp "$R/tests/v1/prefs-cli.script" "$P/prefs-cli"
 cp "$R/tests/v1/$name.script" "$P/run-io"
 for x in rexx-check rexx-lock rexx-status; do cp "$R/tests/v1/$x.script" "$P/$x"; done
@@ -86,4 +124,5 @@ for x in rexx-check rexx-lock rexx-status; do cp "$R/tests/v1/$x.script" "$P/$x"
 [ -f "$B/clipput" ] && cp "$B/clipput" "$P/"
 [ -f "$B/pastefail" ] && cp "$B/pastefail" "$P/"
 [ -f "$B/clipfile" ] && cp "$B/clipfile" "$P/"
+[ -f "$B/breakcmd" ] && cp "$B/breakcmd" "$P/"
 echo "$P"

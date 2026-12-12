@@ -56,6 +56,8 @@ assert "@TARGET@" in text
 open(dst, "w").write(text.replace("@TARGET@", target))
 PY
 cp "$S/icons/ReadMe.info" "$D/ReadMe.info"
+# TAB in Limpet: beside the program, where Limpet looks for Completions/<name>.
+mkdir -p "$D/Completions"; cp "$R/packaging/Completions/ImageOptim" "$D/Completions/ImageOptim"
 # The window's languages: PROGDIR:Catalogs/<language>/ImageOptim.catalog.
 python3 "$R/scripts/make-catalogs.py" >/dev/null
 for c in "$R"/build/catalogs/*/ImageOptim.catalog; do

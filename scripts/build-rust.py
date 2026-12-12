@@ -112,6 +112,31 @@ def main():
     for k in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_RUSTFLAGS"):
         env.pop(k, None)
     patches = ["--config", "patch.crates-io.libc.path=" + json.dumps(str(dual))]
+    # Crates from crates.io with AROS changes: patches/crates/<name>-<version>/
+    # (series + patches, -p1 on the crate's root), for the projects whose lock
+    # file has that exact version; the crate comes from the lock file's checksum.
+    lock_text = (src / "Cargo.lock").read_text() if (src / "Cargo.lock").exists() else ""
+    for pdir in sorted((R / "patches/crates").glob("*-*")):
+        name, version = pdir.name.rsplit("-", 1)
+        m = re.search(r'name = "%s"\nversion = "%s"\nsource = "registry[^"]*"\nchecksum = "([0-9a-f]+)"' % (re.escape(name), re.escape(version)), lock_text)
+        if not m:
+            continue
+        crate = cache / f"{name}-{version}.crate"
+        if not crate.exists():
+            data = urllib.request.urlopen(f"https://static.crates.io/crates/{name}/{name}-{version}.crate", timeout=60).read()
+            crate.write_bytes(data)
+        if hashlib.sha256(crate.read_bytes()).hexdigest() != m.group(1):
+            raise RuntimeError(f"{name} {version}: archive checksum differs from Cargo.lock")
+        dst = root / "crates" / pdir.name
+        if dst.exists():
+            shutil.rmtree(dst)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(crate) as t:
+            t.extractall(dst.parent, filter="data")
+        for pname in (pdir / "series").read_text().split():
+            run(["patch", "--quiet", "--forward", "--batch", "-p1", "-i", pdir / pname], cwd=dst)
+            record.setdefault("crate_patches", {})[f"{pdir.name}/{pname}"] = sha(pdir / pname)
+        patches += ["--config", f"patch.crates-io.{name}.path=" + json.dumps(str(dst))]
     version = re.search(r'^version = "([^"]+)"', (dual / "Cargo.toml").read_text(), re.M).group(1)
     lock = src / "Cargo.lock"
     if lock.exists():

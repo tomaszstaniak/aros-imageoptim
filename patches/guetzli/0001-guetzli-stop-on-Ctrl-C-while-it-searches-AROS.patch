@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 19:48:51 +0100
+Subject: [PATCH] guetzli: stop on Ctrl-C while it searches (AROS)
+
+Title: guetzli: stop on Ctrl-C while it searches (AROS)
+Repository: guetzli
+Base-Commit: 214f2bb42abf5a577c079d00add5d6cc470620d3
+Requires: src/aros/tool.c of aros-imageoptim linked into the program
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor by sending Ctrl-C to its process. Guetzli did not look at it; one picture can take many minutes.
+Solution:
+  aros_exit_on_break() in the frequency masking loops, before each comparison and in butteraugli's convolution and Malta passes.
+Validation:
+  Built for mainline x86_64 ABIv1 (GCC 10.5, SDK nightly 20261124) and the
+  Raspberry Pi (clang 20.1, SDK nightly 20261124). On pool v1-2 (nightly
+  20261208) the tool ended about 0.1 s after Ctrl-C, with the original
+  unchanged and nothing left in T: (evidence 20261210-193936-e6f73e16).
+Removal:
+  Permanent for the AROS build.
+---
+ guetzli/butteraugli_comparator.cc                  |  9 +++++++++
+ guetzli/processor.cc                               | 10 ++++++++++
+ third_party/butteraugli/butteraugli/butteraugli.cc | 10 ++++++++++
+ 3 files changed, 29 insertions(+)
+
+diff --git a/guetzli/butteraugli_comparator.cc b/guetzli/butteraugli_comparator.cc
+index 142c203..a0ffb5d 100644
+--- a/guetzli/butteraugli_comparator.cc
++++ b/guetzli/butteraugli_comparator.cc
+@@ -22,6 +22,14 @@
+ #include "guetzli/gamma_correct.h"
+ #include "guetzli/score.h"
+ 
++#ifdef __AROS__
++// ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c).
++extern "C" void aros_exit_on_break(void);
++#define GUETZLI_CHECK_BREAK() aros_exit_on_break()
++#else
++#define GUETZLI_CHECK_BREAK() ((void)0)
++#endif
++
+ namespace guetzli {
+ 
+ namespace {
+@@ -61,6 +69,7 @@ ButteraugliComparator::ButteraugliComparator(const int width, const int height,
+       stats_(stats) {}
+ 
+ void ButteraugliComparator::Compare(const OutputImage& img) {
++  GUETZLI_CHECK_BREAK();
+   std::vector<ImageF> rgb0 =
+       ::butteraugli::OpsinDynamicsImage(LinearRgb(width_, height_, rgb_orig_));
+   std::vector<std::vector<float> > rgb(3, std::vector<float>(width_ * height_));
+diff --git a/guetzli/processor.cc b/guetzli/processor.cc
+index 8e382f0..91f0338 100644
+--- a/guetzli/processor.cc
++++ b/guetzli/processor.cc
+@@ -32,6 +32,14 @@
+ #include "guetzli/output_image.h"
+ #include "guetzli/quantize.h"
+ 
++#ifdef __AROS__
++// ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c).
++extern "C" void aros_exit_on_break(void);
++#define GUETZLI_CHECK_BREAK() aros_exit_on_break()
++#else
++#define GUETZLI_CHECK_BREAK() ((void)0)
++#endif
++
+ namespace guetzli {
+ 
+ namespace {
+@@ -560,6 +568,7 @@ void Processor::SelectFrequencyMasking(const JPEGData& jpg, OutputImage* img,
+   block_order.reserve(3 * kDCTBlockSize);
+   comparator_->StartBlockComparisons();
+   for (int block_y = 0, block_ix = 0; block_y < block_height; ++block_y) {
++    GUETZLI_CHECK_BREAK();
+     for (int block_x = 0; block_x < block_width; ++block_x, ++block_ix) {
+       coeff_t block[kBlockSize] = { 0 };
+       coeff_t orig_block[kBlockSize] = { 0 };
+@@ -610,6 +619,7 @@ void Processor::SelectFrequencyMasking(const JPEGData& jpg, OutputImage* img,
+   bool first_up_iter = true;
+   for (int direction : {1, -1}) {
+     for (;;) {
++      GUETZLI_CHECK_BREAK();
+       if (stop_early && direction == -1) {
+         if (prev_size > 1.01 * final_output_->jpeg_data.size()) {
+           // If we are down-adjusting the error, the output size will only keep
+diff --git a/third_party/butteraugli/butteraugli/butteraugli.cc b/third_party/butteraugli/butteraugli/butteraugli.cc
+index 77c91cc..3169347 100755
+--- a/third_party/butteraugli/butteraugli/butteraugli.cc
++++ b/third_party/butteraugli/butteraugli/butteraugli.cc
+@@ -55,6 +55,14 @@
+ #define PROFILER_ZONE(name)
+ #endif
+ 
++#ifdef __AROS__
++// ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c).
++extern "C" void aros_exit_on_break(void);
++#define BUTTERAUGLI_CHECK_BREAK() aros_exit_on_break()
++#else
++#define BUTTERAUGLI_CHECK_BREAK() ((void)0)
++#endif
++
+ namespace butteraugli {
+ 
+ void *CacheAligned::Allocate(const size_t bytes) {
+@@ -184,6 +192,7 @@ void ConvolveBorderColumn(
+ ImageF Convolution(const ImageF& in,
+                    const std::vector<float>& kernel,
+                    const float border_ratio) {
++  BUTTERAUGLI_CHECK_BREAK();
+   ImageF out(in.ysize(), in.xsize());
+   const int len = kernel.size();
+   const int offset = kernel.size() / 2;
+@@ -1465,6 +1474,7 @@ static void MaltaDiffMapImpl(const ImageF& lum0, const ImageF& lum1,
+                              double norm1,
+                              const double len, const double mulli,
+                              ImageF* block_diff_ac) {
++  BUTTERAUGLI_CHECK_BREAK();
+   const float kWeight0 = 0.5;
+   const float kWeight1 = 0.33;
+ 

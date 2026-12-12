@@ -1,0 +1,45 @@
+; ImageOptim 1.9.3-r6, second build: Stop again for the tools that ended late
+; in the first run (oxipng, Guetzli, pngcrush) and advpng with an earlier break;
+; then the window is checked by hand (see the end).
+; Each slow compressor runs alone (settings in ENV: for this boot only) on a big
+; picture through the Shell command; after a few seconds the command gets
+; Ctrl-C (Break), and the log shows when it ended, its output, the original's
+; size and what is left in T:. Then the r5 and r6 jpegoptim and jpegtran on the
+; same 4000x3000 JPEG, timed, outputs kept for a byte compare on the host.
+; Execute RAM:io/run-io <OUT>. Everything under RAM:; ENV: and ENVARC: are
+; checked empty of ImageOptim files at the start and cleaned at the end.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+If EXISTS ENVARC:ImageOptim.prefs
+  Echo "ENVARC:ImageOptim.prefs exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+If EXISTS ENVARC:ImageOptim.results
+  Echo "ENVARC:ImageOptim.results exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+MakeDir RAM:S
+Echo "== start" >{OUT}/log.txt
+Version RAM:io/ImageOptim/ImageOptim >>{OUT}/log.txt
+List RAM:io/img LFORMAT "%n %l" >>{OUT}/log.txt
+Execute RAM:io/stop1 oxipng big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 guetzli big.jpg 15 {OUT}
+Execute RAM:io/stop1 pngcrush big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 advpng big-rgb.png 3 {OUT}
+Execute RAM:io/stop1 zopfli big-rgb.png 10 {OUT}
+Delete ENV:ImageOptim.prefs QUIET
+Echo "== every tool to the end: four types, default settings, AGAIN" >>{OUT}/log.txt
+Copy img/a.png img/a.jpg img/a.gif img/a.svg RAM:S QUIET
+ImageOptim/ImageOptim RAM:S/a.png RAM:S/a.jpg RAM:S/a.gif RAM:S/a.svg AGAIN DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+List RAM:S LFORMAT "%n %l" >>{OUT}/log.txt
+MakeDir {OUT}/out
+Copy RAM:S/a.png RAM:S/a.jpg RAM:S/a.gif RAM:S/a.svg {OUT}/out QUIET
+If EXISTS ENVARC:ImageOptim.results
+  Delete ENVARC:ImageOptim.results QUIET
+EndIf
+List T: PAT=ImageOptim#? LFORMAT "left in T: %n" >>{OUT}/log.txt
+Echo "== done" >>{OUT}/log.txt

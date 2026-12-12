@@ -1,0 +1,102 @@
+; r6 checks after the review, part 1. r5 from the public catalogue into
+; RAM:PT, settings made with it, upgrade to r6 from a local test catalogue
+; (index-r6.json; the r6 archive is put in apkg's cache so nothing is
+; downloaded), verify. Then two starts at the same moment, three times: one
+; port, one window, both files in its list. Last, a start with a file that
+; does not exist while the window is open: it must say so (a requester,
+; answered from the host; part 2 follows).
+; Execute RAM:io/run-io <OUT>
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+If EXISTS ENVARC:ImageOptim.prefs
+  Echo "ENVARC:ImageOptim.prefs exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+If EXISTS ENVARC:ImageOptim.results
+  Echo "ENVARC:ImageOptim.results exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+Cd RAM:io
+MakeDir RAM:PT RAM:D
+Copy img/a.png img/a.jpg img/a.gif img/a.svg RAM:D QUIET
+Echo "== r5 from the public catalogue" >{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT update >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT install imageoptim >>{OUT}/log.txt
+Echo "install rc $RC" >>{OUT}/log.txt
+Type RAM:PT/imageoptim/Licences/Revision >>{OUT}/log.txt
+Echo "== settings and a remembered file made with r5" >>{OUT}/log.txt
+Copy RAM:io/user.prefs ENVARC:ImageOptim.prefs
+Copy RAM:io/user.prefs ENV:ImageOptim.prefs
+Run >NIL: RAM:PT/imageoptim/ImageOptim
+Wait 10
+RAM:io/rexxsend IMAGEOPTIM.1 ADD RAM:D/a.gif >>{OUT}/log.txt
+Wait 20
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.gif >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+List ENVARC:ImageOptim.#? LFORMAT "%n %l %d %t" >>{OUT}/log.txt
+MakeDir RAM:io/before
+Copy ENVARC:ImageOptim.#? RAM:io/before/ QUIET
+Echo "== upgrade to r6 from the local test catalogue" >>{OUT}/log.txt
+Copy RAM:io/ImageOptim-r6.zip RAM:PT/cache/imageoptim.zip
+Copy RAM:io/ImageOptim-r6.zip RAM:PT/cache/imageoptim.new.zip
+RAM:io/apkg/apkg --root RAM:PT --index RAM:io/index-r6.json upgrade imageoptim >>{OUT}/log.txt
+Echo "upgrade rc $RC" >>{OUT}/log.txt
+RAM:io/apkg/apkg --root RAM:PT verify imageoptim >RAM:verify.txt
+Echo "verify rc $RC" >>{OUT}/log.txt
+Search RAM:verify.txt "as installed" >>{OUT}/log.txt
+Type RAM:PT/imageoptim/Licences/Revision >>{OUT}/log.txt
+Echo "== settings after the upgrade" >>{OUT}/log.txt
+List ENVARC:ImageOptim.#? LFORMAT "%n %l %d %t" >>{OUT}/log.txt
+Type ENVARC:ImageOptim.prefs >>{OUT}/log.txt
+Echo "== r6 reads them: window, remembered file" >>{OUT}/log.txt
+Run >NIL: RAM:PT/imageoptim/ImageOptim
+Wait 10
+RAM:io/rexxsend IMAGEOPTIM.1 ADD RAM:D/a.gif >>{OUT}/log.txt
+Wait 10
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.gif >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+List ENVARC:ImageOptim.#? LFORMAT "%n %l %d %t" >>{OUT}/log.txt
+Echo "== two starts at the same moment, round 1" >>{OUT}/log.txt
+Copy RAM:io/img/a.png RAM:D/b1.png
+Copy RAM:io/img/a.jpg RAM:D/c1.jpg
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/b1.png
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/c1.jpg
+Wait 15
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/b1.png >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/c1.jpg >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+Echo "== round 2" >>{OUT}/log.txt
+Copy RAM:io/img/a.png RAM:D/b2.png
+Copy RAM:io/img/a.jpg RAM:D/c2.jpg
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/b2.png
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/c2.jpg
+Wait 15
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/b2.png >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/c2.jpg >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 QUIT >>{OUT}/log.txt
+Wait 5
+Echo "== round 3, three starts" >>{OUT}/log.txt
+Copy RAM:io/img/a.png RAM:D/b3.png
+Copy RAM:io/img/a.jpg RAM:D/c3.jpg
+Copy RAM:io/img/a.svg RAM:D/d3.svg
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/b3.png
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/c3.jpg
+Run >NIL: RAM:PT/imageoptim/ImageOptim GUI RAM:D/d3.svg
+Wait 15
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.3 QUEUECOUNT >>{OUT}/log.txt
+Echo "== a file that does not exist, window open" >>{OUT}/log.txt
+Cd RAM:D
+Run >RAM:np.txt RAM:PT/imageoptim/ImageOptim GUI RAM:D/a.png none.png
+Cd RAM:io
+Echo "== part 1 done" >>{OUT}/log.txt

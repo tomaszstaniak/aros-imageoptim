@@ -1,0 +1,66 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 19:48:52 +0100
+Subject: [PATCH] advpng: stop on Ctrl-C between DEFLATE blocks (AROS)
+
+Title: advpng: stop on Ctrl-C between DEFLATE blocks (AROS)
+Repository: advancecomp
+Base-Commit: 3b3492d66c61b4576c67cad69af238b0616b8fc4
+Requires: src/aros/tool.c of aros-imageoptim linked into the program
+Author: tomaszstaniak
+Date: 2026-12-10
+Upstream-Status: local-only
+Scope: AROS builds only (#ifdef __AROS__)
+
+Problem:
+  ImageOptim stops a compressor by sending Ctrl-C to its process. advpng -4 did not look at it while compressing a large picture.
+Solution:
+  The 7-Zip DEFLATE encoder calls aros_exit_on_break() before each block and every 4096 symbols.
+Validation:
+  Built for mainline x86_64 ABIv1 (GCC 10.5, SDK nightly 20261124) and the
+  Raspberry Pi (clang 20.1, SDK nightly 20261124). On pool v1-2 (nightly
+  20261208) the tool ended about 0.1 s after Ctrl-C, with the original
+  unchanged and nothing left in T: (evidence 20261210-193936-e6f73e16).
+Removal:
+  Permanent for the AROS build.
+---
+ 7z/DeflateEncoder.cc | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/7z/DeflateEncoder.cc b/7z/DeflateEncoder.cc
+index b4822b1..da178df 100644
+--- a/7z/DeflateEncoder.cc
++++ b/7z/DeflateEncoder.cc
+@@ -3,6 +3,11 @@
+ 
+ #include "BinTree3ZMain.h"
+ 
++#ifdef __AROS__
++// ImageOptim for AROS: Stop sends Ctrl-C (src/aros/tool.c).
++extern "C" void aros_exit_on_break(void);
++#endif
++
+ namespace NDeflate {
+ namespace NEncoder {
+ 
+@@ -644,12 +649,20 @@ HRESULT CCoder::CodeReal(ISequentialInStream *anInStream, ISequentialOutStream *
+ 
+   while(true)
+   {
++#ifdef __AROS__
++    aros_exit_on_break();
++#endif
+     int aCurrentPassIndex = 0;
+     bool aNoMoreBytes;
+     while (true)
+     {
+       while(true)
+       {
++#ifdef __AROS__
++        static unsigned aros_count;
++        if ((++aros_count & 4095) == 0)
++          aros_exit_on_break();
++#endif
+         aNoMoreBytes = (m_AdditionalOffset == 0 && m_MatchFinder.GetNumAvailableBytes() == 0);
+   
+         if (((m_CurrentBlockUncompressedSize >= kBlockUncompressedSizeThreshold || 

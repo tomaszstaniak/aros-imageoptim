@@ -17,6 +17,7 @@ typedef struct io_settings {
     int level;               /* AdvPngLevel (4), used by every tool */
     int strip_png;           /* PngOutRemoveChunks (YES): remove PNG metadata */
     int strip_jpeg;          /* JpegTranStripAll (YES) */
+    int strip_by_guetzli;    /* JpegTranStripAllSetByGuetzli (NO): Guetzli turned strip_jpeg on */
     int preserve_dates;      /* PreserveDates (NO) */
     int keep_originals;      /* AROS: keep the original as name.bak.ext (NO); ImageOptim
                                 moves it to the Trash, which AROS does not have */

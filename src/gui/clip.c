@@ -30,7 +30,8 @@ struct Library *IFFParseBase;
 struct Library *DataTypesBase;
 
 #ifdef CLIP_TEST
-int clip_test_fail;        /* tests: 1 the PNG write fails, 2 moving it in place fails */
+int clip_test_fail;        /* tests: 1 the PNG write fails, 2 moving it in place fails,
+                              3 that and putting the original back fail */
 #define TEST_FAIL(n) (clip_test_fail == (n))
 #else
 #define TEST_FAIL(n) 0
@@ -243,6 +244,56 @@ static int chunk(BPTR fh, const char *type, const UBYTE *data, ULONG len)
     return Write(fh, head, 8) == 8 && (!len || Write(fh, (APTR)data, len) == (LONG)len) && Write(fh, tail, 4) == 4;
 }
 
+/* Paste: where the original was left when putting it back failed. */
+static char clip_kept[512];
+
+static int name_free(const char *name)
+{
+    BPTR l = Lock((STRPTR)name, SHARED_LOCK);
+    if (l) {
+        UnLock(l);
+        return 0;
+    }
+    return IoErr() == ERROR_OBJECT_NOT_FOUND;
+}
+
+/* out = dest + suffix, or dest + suffix + 1..9 when that name is taken. */
+static int free_name(char *out, const char *dest, const char *suffix)
+{
+    int i;
+    sprintf(out, "%s%s", dest, suffix);
+    for (i = 1; !name_free(out); i++) {
+        if (i > 9)
+            return 0;
+        sprintf(out, "%s%s%d", dest, suffix, i);
+    }
+    return 1;
+}
+
+/* Another program may hold a file for a moment; try for about 2 seconds. */
+static int rename_soon(const char *from, const char *to)
+{
+    int i;
+    for (i = 0; i < 40; i++) {
+        if (!TEST_FAIL(3) && Rename((STRPTR)from, (STRPTR)to))
+            return 1;
+        if (!TEST_FAIL(3) && IoErr() != ERROR_OBJECT_IN_USE)
+            return 0;
+        Delay(3);
+    }
+    return 0;
+}
+
+static void delete_soon(const char *name)
+{
+    int i;
+    for (i = 0; i < 40; i++) {
+        if (DeleteFile((STRPTR)name) || IoErr() != ERROR_OBJECT_IN_USE)
+            return;
+        Delay(3);
+    }
+}
+
 int clip_get_picture_png(const char *dest)
 {
     static const UBYTE sig[8] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
@@ -293,17 +344,19 @@ int clip_get_picture_png(const char *dest)
     ihdr[10] = ihdr[11] = ihdr[12] = 0;
     /* The PNG goes to a file beside dest first; an existing dest is
      * replaced only once that file is written and closed, so a full disk or
-     * a write error leaves it as it was. */
+     * a write error leaves it as it was. Both helper names are chosen free:
+     * a file someone else left as dest.iopaste or dest.ioold is never
+     * opened, truncated or deleted. */
     tmp = malloc(strlen(dest) + 16);
     old = malloc(strlen(dest) + 16);
-    if (!tmp || !old) {
+    if (!tmp || !old || !free_name(tmp, dest, ".iopaste") || !free_name(old, dest, ".ioold")) {
+        int mem = !tmp || !old;
         free(tmp);
         free(old);
         free(z);
-        return CLIP_E_MEM;
+        SetIoErr(mem ? ERROR_NO_FREE_STORE : ERROR_OBJECT_EXISTS);
+        return mem ? CLIP_E_MEM : CLIP_E_WRITE;
     }
-    sprintf(tmp, "%s.iopaste", dest);
-    sprintf(old, "%s.ioold", dest);
     if (!(fh = Open((STRPTR)tmp, MODE_NEWFILE))) {
         e = IoErr();
         free(tmp);
@@ -330,13 +383,20 @@ int clip_get_picture_png(const char *dest)
         if (had && !Rename((STRPTR)dest, (STRPTR)old)) {
             ok = 0;
             e = IoErr();
-        } else if (TEST_FAIL(2) || !Rename((STRPTR)tmp, (STRPTR)dest)) {
+        } else if (TEST_FAIL(2) || TEST_FAIL(3) || !Rename((STRPTR)tmp, (STRPTR)dest)) {
             ok = 0;
-            e = TEST_FAIL(2) ? ERROR_OBJECT_IN_USE : IoErr();
-            if (had)
-                Rename((STRPTR)old, (STRPTR)dest);
+            e = TEST_FAIL(2) || TEST_FAIL(3) ? ERROR_OBJECT_IN_USE : IoErr();
+            if (had && !rename_soon(old, dest)) {
+                /* The original stays under the helper name; say where. */
+                snprintf(clip_kept, sizeof(clip_kept), "%s", old);
+                DeleteFile((STRPTR)tmp);
+                free(tmp);
+                free(old);
+                SetIoErr(e);
+                return CLIP_E_KEPT;
+            }
         } else if (had)
-            DeleteFile((STRPTR)old);
+            delete_soon(old);
     }
     if (!ok)
         DeleteFile((STRPTR)tmp);
@@ -347,4 +407,9 @@ int clip_get_picture_png(const char *dest)
         return CLIP_E_WRITE;
     }
     return CLIP_OK;
+}
+
+const char *clip_kept_name(void)
+{
+    return clip_kept;
 }

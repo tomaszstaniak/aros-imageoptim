@@ -1,0 +1,68 @@
+; ImageOptim 1.9.3-r6: Stop reaches a compressor that is computing, and the
+; JPEG tools built with SIMD give the same bytes as the r5 tools built without.
+; Each slow compressor runs alone (settings in ENV: for this boot only) on a big
+; picture through the Shell command; after a few seconds the command gets
+; Ctrl-C (Break), and the log shows when it ended, its output, the original's
+; size and what is left in T:. Then the r5 and r6 jpegoptim and jpegtran on the
+; same 4000x3000 JPEG, timed, outputs kept for a byte compare on the host.
+; Execute RAM:io/run-io <OUT>. Everything under RAM:; ENV: and ENVARC: are
+; checked empty of ImageOptim files at the start and cleaned at the end.
+.key OUT/A
+.bra {
+.ket }
+Failat 30
+Cd RAM:io
+If EXISTS ENVARC:ImageOptim.prefs
+  Echo "ENVARC:ImageOptim.prefs exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+If EXISTS ENVARC:ImageOptim.results
+  Echo "ENVARC:ImageOptim.results exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+MakeDir RAM:S
+Echo "== start" >{OUT}/log.txt
+Version RAM:io/ImageOptim/ImageOptim >>{OUT}/log.txt
+List RAM:io/img LFORMAT "%n %l" >>{OUT}/log.txt
+Execute RAM:io/stop1 zopfli big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 oxipng big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 advpng big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 pngcrush big-rgb.png 10 {OUT}
+Execute RAM:io/stop1 guetzli big.jpg 15 {OUT}
+Execute RAM:io/stop1 gifsicle big.gif 4 {OUT}
+Echo "== guetzli without lossy, to the end (small file)" >>{OUT}/log.txt
+Copy RAM:io/p-guetzli.prefs ENV:ImageOptim.prefs
+Copy RAM:io/img/a.jpg RAM:S/g.jpg
+Date >>{OUT}/log.txt
+ImageOptim/ImageOptim RAM:S/g.jpg DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+Echo "== LOSSLESS leaves Guetzli out" >>{OUT}/log.txt
+Copy RAM:io/img/a.jpg RAM:S/h.jpg
+ImageOptim/ImageOptim RAM:S/h.jpg LOSSLESS DEBUG >>{OUT}/log.txt
+Echo "rc $RC" >>{OUT}/log.txt
+Delete ENV:ImageOptim.prefs QUIET
+Echo "== SIMD: jpegoptim r5 then r6, lossy 80" >>{OUT}/log.txt
+Copy RAM:io/img/huge.jpg RAM:S/o5.jpg
+Copy RAM:io/img/huge.jpg RAM:S/o6.jpg
+Date >>{OUT}/log.txt
+RAM:io/r5/jpegoptim -m80 --strip-all --all-progressive -q RAM:S/o5.jpg >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+RAM:io/ImageOptim/Tools/jpegoptim -m80 --strip-all --all-progressive -q RAM:S/o6.jpg >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+Echo "== SIMD: jpegtran r5 then r6" >>{OUT}/log.txt
+RAM:io/r5/jpegtran -copy none -optimize -outfile RAM:S/t5.jpg RAM:io/img/huge.jpg
+Date >>{OUT}/log.txt
+RAM:io/ImageOptim/Tools/jpegtran -copy none -optimize -outfile RAM:S/t6.jpg RAM:io/img/huge.jpg
+Date >>{OUT}/log.txt
+List RAM:S LFORMAT "%n %l" >>{OUT}/log.txt
+MakeDir {OUT}/jpeg
+Copy RAM:S/o5.jpg RAM:S/o6.jpg RAM:S/t5.jpg RAM:S/t6.jpg RAM:S/g.jpg RAM:S/h.jpg {OUT}/jpeg QUIET
+List T: PAT=ImageOptim#? LFORMAT "left in T: %n" >>{OUT}/log.txt
+If EXISTS ENVARC:ImageOptim.results
+  Delete ENVARC:ImageOptim.results QUIET
+EndIf
+If EXISTS ENV:ImageOptim.results
+  Delete ENV:ImageOptim.results QUIET
+EndIf
+Echo "== done" >>{OUT}/log.txt

@@ -157,6 +157,38 @@ static int is_small(const io_job *j)
     return j->type == IO_TYPE_PNG ? j->size_best < 2048 : j->size_best < 10 * 1024;
 }
 
+/* A tool stopped with Ctrl-C can leave files of its own in the work drawer
+ * (advpng's temporary copy, for one). The drawer is this job's alone
+ * (T:ImageOptim-<task>-<job>): its plain files go by their exact names, then
+ * the drawer. Drawers in it are left alone; the engine never makes any. */
+static void remove_leftovers(const char *work)
+{
+    char name[128];
+    int round;
+    for (round = 0; round < 8; round++) {
+        struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, NULL);
+        BPTR l = Lock((STRPTR)work, SHARED_LOCK);
+        int found = 0;
+        if (l && fib && Examine(l, fib) && fib->fib_DirEntryType > 0) {
+            while (ExNext(l, fib)) {
+                if (fib->fib_DirEntryType >= 0)
+                    continue;
+                if (snprintf(name, sizeof(name), "%s/%s", work, fib->fib_FileName) < (int)sizeof(name)) {
+                    found = 1;
+                    break;          /* delete outside the scan, then look again */
+                }
+            }
+        }
+        if (l) UnLock(l);
+        if (fib) FreeDosObject(DOS_FIB, fib);
+        if (!found)
+            break;
+        if (!DeleteFile((STRPTR)name))
+            break;
+    }
+    DeleteFile((STRPTR)work);
+}
+
 static void remove_work(io_job *j)
 {
     /* Only the names the engine made: in.*, t<n>.*, o<n>.txt. */
@@ -172,7 +204,8 @@ static void remove_work(io_job *j)
         snprintf(name, sizeof(name), "%s/o%d.txt", j->work, i);
         DeleteFile((STRPTR)name);
     }
-    DeleteFile((STRPTR)j->work);
+    if (!DeleteFile((STRPTR)j->work))
+        remove_leftovers(j->work);
     j->work[0] = 0;
 }
 
@@ -205,16 +238,11 @@ static void plan(io_job *j, int again)
         break;
     }
     case IO_TYPE_JPEG:
-        /* Guetzli recompresses the picture, so on AROS it runs only with lossy
-         * minification on (ImageOptim's Job.m asks only GuetzliEnabled and
-         * the quality). Its own setting is kept for the next lossy run; the
-         * command log says why it was left out. */
+        /* Job.m: Guetzli on the first run when it is switched on and the JPEG
+         * quality is 80 or more, with lossy minification on or off. */
         if (!j->lossy_converted && !again && s->guetzli && s->jpeg_max_quality >= 80) {
-            if (s->lossy) {
-                j->steps[n++] = IO_GUETZLI;
-                j->lossy_converted = 1;
-            } else if (j->q && j->q->log)
-                j->q->log(j, "guetzli", "not run: lossy minification is off", j->q->changed_data);
+            j->steps[n++] = IO_GUETZLI;
+            j->lossy_converted = 1;
         }
         if (s->jpegoptim) j->steps[n++] = IO_JPEGOPTIM;
         if (s->jpegtran) j->steps[n++] = IO_JPEGTRAN;
@@ -359,7 +387,7 @@ static int make_args(io_job *j, enum io_tool t, char *a, int len)
         break;
     }
     case IO_GUETZLI: { /* GuetzliWorker (ImageOptim first converts to sRGB PNG with Cocoa) */
-        int q = s->jpeg_max_quality;     /* planned only with lossy on */
+        int q = s->jpeg_max_quality;     /* planned when the quality is 80 or more */
         if (q < 84) q = 84;
         snprintf(a, len, "--quality %d --memlimit %d %s %s", q, is_small(j) ? 2000 : 6000, j->best, j->tmp);
         break;

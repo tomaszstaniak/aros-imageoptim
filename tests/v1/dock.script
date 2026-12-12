@@ -1,0 +1,55 @@
+; One window and Dockbar drops, part 1: the release archive unpacked into
+; RAM:Inst and Dockbar (DB, its release archive) into RAM:DB. A first
+; ImageOptim window, then second starts with and without a file: they must
+; end at once, give their files to IMAGEOPTIM.1 and open no IMAGEOPTIM.2.
+; Dropping on Dockbar is done by hand afterwards (dock-end checks it).
+; Execute RAM:io/run-io <OUT> <ZIP> <DB> [CFG]; CFG: a docks.config saved
+; earlier, with ImageOptim already on a dock. Everything under RAM:.
+.key OUT/A,ZIP/A,DB/A,CFG
+.bra {
+.ket }
+Failat 30
+If EXISTS ENVARC:ImageOptim.prefs
+  Echo "ENVARC:ImageOptim.prefs exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+If EXISTS ENVARC:ImageOptim.results
+  Echo "ENVARC:ImageOptim.results exists: not touching it" >{OUT}/log.txt
+  Quit 20
+EndIf
+Cd RAM:io
+MakeDir RAM:Inst RAM:DB RAM:D
+Echo "== start" >{OUT}/log.txt
+If "{ZIP}" EQ "-"
+  ; the Pi has no UnZip: both archives are staged unpacked
+  Copy RAM:io/Inst RAM:Inst ALL QUIET
+  Copy RAM:io/DB RAM:DB ALL QUIET
+Else
+  UnZip -q {ZIP} -d RAM:Inst
+  UnZip -q {DB} -d RAM:DB
+  List {ZIP} {DB} LFORMAT "%n %l" >>{OUT}/log.txt
+EndIf
+Version RAM:Inst/ImageOptim/ImageOptim >>{OUT}/log.txt
+Copy RAM:io/img/a.png RAM:io/img/a.jpg RAM:io/img/a.gif RAM:io/img/a.svg RAM:D QUIET
+Run >NIL: RAM:Inst/ImageOptim/ImageOptim
+Wait 10
+RAM:io/rexxsend IMAGEOPTIM.1 QUEUECOUNT >>{OUT}/log.txt
+Echo "== second start with a file" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+RAM:Inst/ImageOptim/ImageOptim GUI RAM:D/a.png
+Echo "rc $RC" >>{OUT}/log.txt
+Date >>{OUT}/log.txt
+Wait 20
+RAM:io/rexxsend IMAGEOPTIM.1 STATUS RAM:D/a.png >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+Echo "== second start without files" >>{OUT}/log.txt
+RAM:Inst/ImageOptim/ImageOptim GUI
+Echo "rc $RC" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.2 QUEUECOUNT >>{OUT}/log.txt
+Echo "== SHOW" >>{OUT}/log.txt
+RAM:io/rexxsend IMAGEOPTIM.1 SHOW >>{OUT}/log.txt
+If "{CFG}" NOT EQ ""
+  Copy {CFG} RAM:DB/Dockbar/docks.config
+EndIf
+Run >NIL: RAM:DB/Dockbar/Dockbar
+Echo "== part 1 done" >>{OUT}/log.txt
